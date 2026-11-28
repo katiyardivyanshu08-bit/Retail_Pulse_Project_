@@ -48,9 +48,9 @@ CURRENCY = "₹"
 st.set_page_config(page_title="RetailPulse | Customer Analytics", page_icon="📊", layout="wide")
 
 PAGES = ["Overview", "Customer Segmentation", "Spending Prediction",
-         "Valuable Customers", "Data Analysis", "About"]
+         "Data Analysis", "About"]
 ICONS = {"Overview": "🏠", "Customer Segmentation": "👥", "Spending Prediction": "📈",
-         "Valuable Customers": "⭐", "Data Analysis": "📊", "About": "ℹ️"}
+         "Data Analysis": "📊", "About": "ℹ️"}
 PALETTE = ["#3b82f6", "#22c277", "#fb923c", "#8b5cf6", "#22b8cf", "#f43f5e", "#94a3b8"]
 CAT_COLORS = ["#3b82f6", "#22c277", "#fb923c", "#8b5cf6", "#22b8cf", "#94a3b8"]
 
@@ -142,48 +142,115 @@ section.main div[data-testid="stRadio"] div[role="radiogroup"] label * {
     font-weight: 600 !important;
 }
 /* High-contrast dark text for captions and horizontal tabs */
-/* High-contrast Data Analysis horizontal tabs */
+/* High-contrast Data Analysis horizontal tabs & checkboxes */
 div[data-baseweb="tab-list"] {
     gap: 0.4rem !important;
-    border-bottom: 1px solid #e2e8f0 !important;
-}
-div[data-baseweb="tab-list"] [data-baseweb="tab"],
-div[data-baseweb="tab-list"] [data-baseweb="tab"] p,
-div[data-baseweb="tab-list"] [data-baseweb="tab"] span,
-div[data-baseweb="tab-list"] [data-baseweb="tab"] div,
-div[data-baseweb="tab-list"] [role="tab"],
-div[data-baseweb="tab-list"] [role="tab"] * {
-    color: #14243A !important;
-    opacity: 1 !important;
-    font-weight: 600 !important;
+    border-bottom: 1px solid #cbd5e1 !important;
     background-color: transparent !important;
 }
-div[data-baseweb="tab-list"] [data-baseweb="tab"]:hover,
-div[data-baseweb="tab-list"] [data-baseweb="tab"]:hover *,
-div[data-baseweb="tab-list"] [role="tab"]:hover,
-div[data-baseweb="tab-list"] [role="tab"]:hover * {
-    color: #4f63e8 !important;
-    background-color: rgba(79, 99, 232, 0.08) !important;
-    border-radius: 6px 6px 0 0 !important;
-}
-div[data-baseweb="tab-list"] [aria-selected="true"],
-div[data-baseweb="tab-list"] [aria-selected="true"] p,
-div[data-baseweb="tab-list"] [aria-selected="true"] span,
-div[data-baseweb="tab-list"] [aria-selected="true"] div,
-div[data-baseweb="tab-list"] [aria-selected="true"] * {
-    color: #4f63e8 !important;
+div[data-baseweb="tab-list"] button,
+div[data-baseweb="tab-list"] [role="tab"],
+div[data-baseweb="tab-list"] [data-baseweb="tab"] {
+    color: #111a3b !important;
+    -webkit-text-fill-color: #111a3b !important;
     opacity: 1 !important;
+    background-color: #eef2ff !important;
+    border: 1px solid #c7d2fe !important;
+    border-radius: 8px 8px 0 0 !important;
+    padding: 0.45rem 0.9rem !important;
+}
+div[data-baseweb="tab-list"] button *,
+div[data-baseweb="tab-list"] [role="tab"] *,
+div[data-baseweb="tab-list"] [data-baseweb="tab"] * {
+    color: #111a3b !important;
+    -webkit-text-fill-color: #111a3b !important;
+    opacity: 1 !important;
+    font-weight: 700 !important;
+}
+div[data-baseweb="tab-list"] button:hover,
+div[data-baseweb="tab-list"] [role="tab"]:hover {
+    background-color: #e0e7ff !important;
+}
+div[data-baseweb="tab-list"] button[aria-selected="true"],
+div[data-baseweb="tab-list"] [role="tab"][aria-selected="true"] {
+    background-color: #4f63e8 !important;
+    border-color: #4f63e8 !important;
+}
+div[data-baseweb="tab-list"] button[aria-selected="true"] *,
+div[data-baseweb="tab-list"] [role="tab"][aria-selected="true"] * {
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
     font-weight: 700 !important;
 }
 div[data-baseweb="tab-highlight"] {
     background-color: #4f63e8 !important;
     height: 3px !important;
+}
+[data-testid="stAppViewContainer"] [data-testid="stMain"] [data-testid="stCheckbox"] label,
+[data-testid="stAppViewContainer"] [data-testid="stMain"] [data-testid="stCheckbox"] label * {
+    color: #111a3b !important;
+    -webkit-text-fill-color: #111a3b !important;
+    opacity: 1 !important;
+    font-weight: 600 !important;
+}
+/* Force pure BLACK (#000000) text on all tabs, checkboxes, and hidden main-area words */
+[data-testid="stAppViewContainer"] [data-testid="stMain"] [data-baseweb="tab-list"] button,
+[data-testid="stAppViewContainer"] [data-testid="stMain"] [data-baseweb="tab-list"] button *,
+[data-testid="stAppViewContainer"] [data-testid="stMain"] [role="tab"],
+[data-testid="stAppViewContainer"] [data-testid="stMain"] [role="tab"] * {
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    opacity: 1 !important;
+    font-weight: 700 !important;
+}
+[data-testid="stAppViewContainer"] [data-testid="stMain"] [role="tab"][aria-selected="true"],
+[data-testid="stAppViewContainer"] [data-testid="stMain"] [role="tab"][aria-selected="true"] * {
+    color: #4f63e8 !important;
+    -webkit-text-fill-color: #4f63e8 !important;
+    font-weight: 800 !important;
+}
+[data-testid="stAppViewContainer"] [data-testid="stMain"] [data-testid="stCheckbox"] label,
+[data-testid="stAppViewContainer"] [data-testid="stMain"] [data-testid="stCheckbox"] label *,
+[data-testid="stAppViewContainer"] [data-testid="stMain"] [data-testid="stCaptionContainer"] *,
+[data-testid="stAppViewContainer"] [data-testid="stMain"] [data-testid="stMarkdownContainer"] p,
+[data-testid="stAppViewContainer"] [data-testid="stMain"] [data-testid="stMarkdownContainer"] li {
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    opacity: 1 !important;
+}
 }/* Sidebar Upload Dropzone Contrast */
 section[data-testid="stSidebar"] div[data-testid="stFileUploader"] section {
     background: #1e294b; border: 1px dashed #475569; border-radius: 10px; padding: 8px 10px;
 }
 section[data-testid="stSidebar"] div[data-testid="stFileUploader"] button {
     background: #4f63e8; color: #fff; border: none;
+}
+/* Force dark readable text on all tabs, checkboxes, and labels */
+.stApp [data-baseweb="tab-list"] button,
+.stApp [data-baseweb="tab-list"] button p,
+.stApp [data-baseweb="tab-list"] button span,
+.stApp [data-baseweb="tab-list"] [role="tab"],
+.stApp [data-baseweb="tab-list"] [role="tab"] * {
+    color: #111a3b !important;
+    -webkit-text-fill-color: #111a3b !important;
+    opacity: 1 !important;
+    font-weight: 700 !important;
+    background-color: #eef2ff !important;
+    border-radius: 6px 6px 0 0 !important;
+}
+.stApp [data-baseweb="tab-list"] button[aria-selected="true"],
+.stApp [data-baseweb="tab-list"] button[aria-selected="true"] *,
+.stApp [data-baseweb="tab-list"] [role="tab"][aria-selected="true"],
+.stApp [data-baseweb="tab-list"] [role="tab"][aria-selected="true"] * {
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+    background-color: #4f63e8 !important;
+}
+.stApp [data-testid="stCheckbox"] label,
+.stApp [data-testid="stCheckbox"] label * {
+    color: #111a3b !important;
+    -webkit-text-fill-color: #111a3b !important;
+    opacity: 1 !important;
 }
 </style>
 """, unsafe_allow_html=True)
@@ -1557,86 +1624,86 @@ def render_data_analysis():
         ov_r1 = st.columns([1, 1, 1.05])
 
         with ov_r1[0]:
-            st.markdown('<div class="card"><h4>🌍 Customer Distribution by Region</h4>', unsafe_allow_html=True)
-            if "Region" in filtered_df.columns:
-                reg_vc = filtered_df["Region"].fillna("Unknown").astype(str).value_counts()
-                fig_reg_d = go.Figure(
-                    go.Bar(
-                        x=reg_vc.index.tolist(),
-                        y=reg_vc.values.tolist(),
-                        marker_color=PALETTE[: len(reg_vc)],
-                        text=[f"{v:,}" for v in reg_vc.values],
-                        textposition="outside",
-                        cliponaxis=False,
-                        textfont=dict(size=10, color="#172033"),
-                        hovertemplate="<b>%{x}</b><br>Customers: %{y:,}<extra></extra>",
+            with st.container(border=True):
+                st.markdown('<div class="ct">🌍 Customer Distribution by Region</div>', unsafe_allow_html=True)
+                if "Region" in filtered_df.columns:
+                    reg_vc = filtered_df["Region"].fillna("Unknown").astype(str).value_counts()
+                    fig_reg_d = go.Figure(
+                        go.Bar(
+                            x=reg_vc.index.tolist(),
+                            y=reg_vc.values.tolist(),
+                            marker_color=PALETTE[: len(reg_vc)],
+                            text=[f"{v:,}" for v in reg_vc.values],
+                            textposition="outside",
+                            cliponaxis=False,
+                            textfont=dict(size=10, color="#172033"),
+                            hovertemplate="<b>%{x}</b><br>Customers: %{y:,}<extra></extra>",
+                        )
                     )
-                )
-                fig_reg_d = style_chart(fig_reg_d, h=270)
-                fig_reg_d.update_layout(showlegend=False, margin=dict(l=8, r=8, t=18, b=20))
-                fig_reg_d.update_yaxes(range=[0, reg_vc.max() * 1.25], gridcolor="#e2e8f0", tickformat="~s")
-                st.plotly_chart(fig_reg_d, use_container_width=True)
-            else:
-                st.info("`Region` column not present in active dataset.")
-            st.markdown("</div>", unsafe_allow_html=True)
+                    fig_reg_d = style_chart(fig_reg_d, h=270)
+                    fig_reg_d.update_layout(showlegend=False, margin=dict(l=8, r=8, t=18, b=20))
+                    fig_reg_d.update_yaxes(range=[0, reg_vc.max() * 1.25], gridcolor="#e2e8f0", tickformat="~s")
+                    st.plotly_chart(fig_reg_d, use_container_width=True)
+                else:
+                    st.info("`Region` column not present in active dataset.")
 
         with ov_r1[1]:
-            st.markdown('<div class="card"><h4>🧑 Customer Distribution by Gender</h4>', unsafe_allow_html=True)
-            if "Gender" in filtered_df.columns:
-                gen_vc = filtered_df["Gender"].fillna("Unknown").astype(str).value_counts()
-                fig_gen_d = go.Figure(
-                    go.Bar(
-                        x=gen_vc.index.tolist(),
-                        y=gen_vc.values.tolist(),
-                        marker_color=["#3b82f6", "#22c277", "#fb923c", "#8b5cf6"][: len(gen_vc)],
-                        text=[f"{v:,} ({v/total_rows:.1%})" for v in gen_vc.values],
-                        textposition="outside",
-                        cliponaxis=False,
-                        textfont=dict(size=10, color="#172033"),
-                        hovertemplate="<b>%{x}</b><br>Customers: %{y:,}<extra></extra>",
+            with st.container(border=True):
+                st.markdown('<div class="ct">🧑 Customer Distribution by Gender</div>', unsafe_allow_html=True)
+                if "Gender" in filtered_df.columns:
+                    gen_vc = filtered_df["Gender"].fillna("Unknown").astype(str).value_counts()
+                    fig_gen_d = go.Figure(
+                        go.Bar(
+                            x=gen_vc.index.tolist(),
+                            y=gen_vc.values.tolist(),
+                            marker_color=["#3b82f6", "#22c277", "#fb923c", "#8b5cf6"][: len(gen_vc)],
+                            text=[f"{v:,} ({v/total_rows:.1%})" for v in gen_vc.values],
+                            textposition="outside",
+                            cliponaxis=False,
+                            textfont=dict(size=10, color="#172033"),
+                            hovertemplate="<b>%{x}</b><br>Customers: %{y:,}<extra></extra>",
+                        )
                     )
-                )
-                fig_gen_d = style_chart(fig_gen_d, h=270)
-                fig_gen_d.update_layout(showlegend=False, margin=dict(l=8, r=8, t=18, b=20))
-                fig_gen_d.update_yaxes(range=[0, gen_vc.max() * 1.25], gridcolor="#e2e8f0", tickformat="~s")
-                st.plotly_chart(fig_gen_d, use_container_width=True)
-            else:
-                st.info("`Gender` column not present in active dataset.")
-            st.markdown("</div>", unsafe_allow_html=True)
+                    fig_gen_d = style_chart(fig_gen_d, h=270)
+                    fig_gen_d.update_layout(showlegend=False, margin=dict(l=8, r=8, t=18, b=20))
+                    fig_gen_d.update_yaxes(range=[0, gen_vc.max() * 1.25], gridcolor="#e2e8f0", tickformat="~s")
+                    st.plotly_chart(fig_gen_d, use_container_width=True)
+                else:
+                    st.info("`Gender` column not present in active dataset.")
 
         with ov_r1[2]:
-            st.markdown('<div class="card"><h4>🍩 ProductCategory Distribution</h4>', unsafe_allow_html=True)
-            if "ProductCategory" in filtered_df.columns:
-                cat_vc = filtered_df["ProductCategory"].fillna("Unknown").astype(str).value_counts()
-                if len(cat_vc) > 6:
-                    cat_vc = pd.concat([cat_vc.head(5), pd.Series({"Others": cat_vc.iloc[5:].sum()})])
-                fig_cat_d = go.Figure(
-                    go.Pie(
-                        labels=cat_vc.index.tolist(),
-                        values=cat_vc.values.tolist(),
-                        hole=0.56,
-                        sort=False,
-                        marker=dict(colors=PALETTE[: len(cat_vc)], line=dict(color="#ffffff", width=2)),
-                        textinfo="percent",
-                        textposition="inside",
-                        textfont=dict(size=11, color="#ffffff"),
-                        hovertemplate="<b>%{label}</b><br>Customers: %{value:,}<br>Share: %{percent}<extra></extra>",
+            with st.container(border=True):
+                st.markdown('<div class="ct">🍩 ProductCategory Distribution</div>', unsafe_allow_html=True)
+                if "ProductCategory" in filtered_df.columns:
+                    cat_vc = filtered_df["ProductCategory"].fillna("Unknown").astype(str).value_counts()
+                    if len(cat_vc) > 6:
+                        cat_vc = pd.concat([cat_vc.head(5), pd.Series({"Others": cat_vc.iloc[5:].sum()})])
+                    fig_cat_d = go.Figure(
+                        go.Pie(
+                            labels=cat_vc.index.tolist(),
+                            values=cat_vc.values.tolist(),
+                            hole=0.56,
+                            sort=False,
+                            marker=dict(colors=PALETTE[: len(cat_vc)], line=dict(color="#ffffff", width=2)),
+                            textinfo="percent",
+                            textposition="inside",
+                            textfont=dict(size=11, color="#ffffff"),
+                            hovertemplate="<b>%{label}</b><br>Customers: %{value:,}<br>Share: %{percent}<extra></extra>",
+                        )
                     )
-                )
-                fig_cat_d.add_annotation(
-                    text=f"<b>{total_rows:,}</b><br>Customers",
-                    showarrow=False,
-                    font=dict(size=12, color="#172033"),
-                )
-                fig_cat_d = style_chart(fig_cat_d, h=270)
-                fig_cat_d.update_layout(
-                    margin=dict(l=8, r=8, t=10, b=46),
-                    legend=dict(orientation="h", x=0.5, xanchor="center", y=-0.06, font=dict(size=10, color="#172033")),
-                )
-                st.plotly_chart(fig_cat_d, use_container_width=True)
-            else:
-                st.info("`ProductCategory` column not present in active dataset.")
-            st.markdown("</div>", unsafe_allow_html=True)
+                    fig_cat_d.add_annotation(
+                        text=f"<b>{total_rows:,}</b><br>Customers",
+                        showarrow=False,
+                        font=dict(size=12, color="#172033"),
+                    )
+                    fig_cat_d = style_chart(fig_cat_d, h=270)
+                    fig_cat_d.update_layout(
+                        margin=dict(l=8, r=8, t=10, b=46),
+                        legend=dict(orientation="h", x=0.5, xanchor="center", y=-0.06, font=dict(size=10, color="#172033")),
+                    )
+                    st.plotly_chart(fig_cat_d, use_container_width=True)
+                else:
+                    st.info("`ProductCategory` column not present in active dataset.")
 
         st.write("")
 
@@ -1649,32 +1716,32 @@ def render_data_analysis():
         ]
         for idx, (col_n, title_txt, bar_col) in enumerate(key_num_specs):
             with ov_r2[idx]:
-                st.markdown(f'<div class="card"><h4>{title_txt}</h4>', unsafe_allow_html=True)
-                if col_n in num_df.columns and num_df[col_n].notna().any():
-                    s_v = num_df[col_n].dropna()
-                    fig_h = go.Figure(
-                        go.Histogram(
-                            x=s_v,
-                            nbinsx=26,
-                            marker_color=bar_col,
-                            hovertemplate=f"<b>{col_n}</b>: %{{x}}<br>Count: %{{y:,}}<extra></extra>",
+                with st.container(border=True):
+                    st.markdown(f'<div class="ct">{title_txt}</div>', unsafe_allow_html=True)
+                    if col_n in num_df.columns and num_df[col_n].notna().any():
+                        s_v = num_df[col_n].dropna()
+                        fig_h = go.Figure(
+                            go.Histogram(
+                                x=s_v,
+                                nbinsx=26,
+                                marker_color=bar_col,
+                                hovertemplate=f"<b>{col_n}</b>: %{{x}}<br>Count: %{{y:,}}<extra></extra>",
+                            )
                         )
-                    )
-                    fig_h.add_vline(
-                        x=float(s_v.mean()),
-                        line_dash="dash",
-                        line_color="#fb923c",
-                        annotation_text=f"Mean: {s_v.mean():,.1f}",
-                        annotation_position="top right",
-                        annotation_font=dict(size=10, color="#172033"),
-                    )
-                    fig_h = style_chart(fig_h, h=245)
-                    fig_h.update_layout(margin=dict(l=8, r=8, t=18, b=18), showlegend=False)
-                    fig_h.update_yaxes(gridcolor="#e2e8f0", tickformat="~s", title_text="Customers")
-                    st.plotly_chart(fig_h, use_container_width=True)
-                else:
-                    st.info(f"`{col_n}` column not available.")
-                st.markdown("</div>", unsafe_allow_html=True)
+                        fig_h.add_vline(
+                            x=float(s_v.mean()),
+                            line_dash="dash",
+                            line_color="#fb923c",
+                            annotation_text=f"Mean: {s_v.mean():,.1f}",
+                            annotation_position="top right",
+                            annotation_font=dict(size=10, color="#172033"),
+                        )
+                        fig_h = style_chart(fig_h, h=245)
+                        fig_h.update_layout(margin=dict(l=8, r=8, t=18, b=18), showlegend=False)
+                        fig_h.update_yaxes(gridcolor="#e2e8f0", tickformat="~s", title_text="Customers")
+                        st.plotly_chart(fig_h, use_container_width=True)
+                    else:
+                        st.info(f"`{col_n}` column not available.")
 
         st.write("")
 
@@ -2420,6 +2487,341 @@ top[1].markdown("<div style='text-align:right;color:#111a3b;font-size:.8rem'>☀
                 "<br><span style='color:#64748b;font-size:.7rem'>Customer Analytics</span></div>",
                 unsafe_allow_html=True)
 
+# =====================================================================
+# PAGE 6: ABOUT / MODEL INFORMATION
+# =====================================================================
+def render_about():
+    """Renders the About / Model Information page with live dataset stats and verified ML metrics."""
+    st.markdown("""
+                
+    <style>
+    .ab-hdr {
+        display: flex; align-items: center; gap: 14px;
+        margin-bottom: 14px;
+    }
+    .ab-hdr-ic {
+        width: 44px; height: 44px; border-radius: 50%;
+        background: linear-gradient(135deg, #3b82f6, #2563eb);
+        color: #ffffff; font-size: 1.35rem; font-weight: 800;
+        display: flex; align-items: center; justify-content: center;
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25); flex-shrink: 0;
+    }
+    .ab-hdr-title { font-size: 1.75rem; font-weight: 800; color: #111a3b; line-height: 1.15; }
+    .ab-hdr-sub { font-size: 0.84rem; color: #64748b; margin-top: 2px; }
+
+    .ab-card {
+        background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px;
+        padding: 16px 18px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+        height: 100%;
+    }
+    .ab-card-hd {
+        display: flex; align-items: center; gap: 9px;
+        font-size: 0.96rem; font-weight: 800; color: #111a3b;
+        margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #f1f5f9;
+    }
+    .ab-hd-ic {
+        width: 28px; height: 28px; border-radius: 8px;
+        display: inline-flex; align-items: center; justify-content: center;
+        font-size: 0.95rem; flex-shrink: 0;
+    }
+    .ab-body { font-size: 0.81rem; color: #334155; line-height: 1.5; }
+    .ab-cap-list { list-style: none; padding: 0; margin: 10px 0; }
+    .ab-cap-list li {
+        display: flex; align-items: center; gap: 8px;
+        font-size: 0.8rem; color: #1e293b; margin-bottom: 6px; font-weight: 500;
+    }
+    .ab-chk {
+        width: 18px; height: 18px; border-radius: 50%;
+        background: #e0e7ff; color: #4f63e8; font-size: 0.72rem; font-weight: 800;
+        display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+
+    /* Compact Dataset Table */
+    .ab-tbl { width: 100%; border-collapse: collapse; font-size: 0.79rem; }
+    .ab-tbl td { padding: 5.5px 6px; border-bottom: 1px solid #f1f5f9; }
+    .ab-tbl tr:last-child td { border-bottom: none; }
+    .ab-tbl td.k { color: #64748b; font-weight: 600; width: 46%; }
+    .ab-tbl td.v { color: #111a3b; font-weight: 700; text-align: right; }
+
+    /* Algorithm Mini Cards */
+    .ab-algo {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 10px 12px; border-radius: 10px; margin-bottom: 9px;
+        border: 1px solid #e2e8f0;
+    }
+    .ab-algo:last-child { margin-bottom: 0; }
+    .ab-algo-l { display: flex; align-items: center; gap: 10px; }
+    .ab-algo-ic {
+        width: 34px; height: 34px; border-radius: 9px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 1.05rem; flex-shrink: 0;
+    }
+    .ab-algo-nm { font-size: 0.83rem; font-weight: 800; color: #111a3b; }
+    .ab-algo-ds { font-size: 0.73rem; color: #475569; margin-top: 1px; }
+    .ab-badge {
+        font-size: 0.69rem; font-weight: 700; padding: 3px 8px;
+        border-radius: 999px; white-space: nowrap;
+    }
+
+    /* Evaluation Metric Boxes */
+    .ab-eval-sub {
+        font-size: 0.8rem; font-weight: 800; color: #1e293b;
+        margin-bottom: 8px; display: flex; align-items: center; gap: 6px;
+    }
+    .ab-mbox {
+        background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
+        padding: 10px 12px; height: 100%;
+    }
+    .ab-mbox-title { font-size: 0.76rem; font-weight: 800; color: #4f63e8; margin-bottom: 6px; }
+    .ab-mgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .ab-mitem { background: #ffffff; border: 1px solid #eef2f6; border-radius: 8px; padding: 7px 8px; }
+    .ab-mlbl { font-size: 0.67rem; color: #64748b; font-weight: 700; text-transform: uppercase; }
+    .ab-mval { font-size: 0.96rem; font-weight: 800; color: #111a3b; margin-top: 2px; }
+
+    /* Horizontal ML Workflow */
+    .ab-wf-row {
+        display: flex; align-items: stretch; justify-content: space-between;
+        gap: 6px; flex-wrap: wrap; margin-top: 4px;
+    }
+    .ab-wf-step {
+        flex: 1 1 115px; border-radius: 11px; padding: 10px 9px;
+        border: 1px solid #e2e8f0; text-align: center;
+        display: flex; flex-direction: column; justify-content: flex-start;
+    }
+    .ab-wf-ic {
+        width: 30px; height: 30px; border-radius: 50%; margin: 0 auto 6px auto;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 0.95rem; background: rgba(255, 255, 255, 0.85);
+    }
+    .ab-wf-t { font-size: 0.77rem; font-weight: 800; color: #111a3b; margin-bottom: 4px; }
+    .ab-wf-b { font-size: 0.69rem; color: #475569; line-height: 1.35; text-align: left; padding-left: 6px; }
+    .ab-wf-arr {
+        display: flex; align-items: center; justify-content: center;
+        color: #64748b; font-weight: 800; font-size: 1.05rem; padding: 0 1px;
+    }
+    .ab-wf-branches {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;
+    }
+    .ab-branch {
+        background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px;
+        padding: 8px 12px; font-size: 0.76rem; color: #1e293b;
+        display: flex; align-items: center; gap: 8px;
+    }
+
+    /* Tech Stack Cards */
+    .ab-tech {
+        background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
+        padding: 10px 8px; text-align: center; height: 100%;
+    }
+    .ab-tech-ic { font-size: 1.25rem; margin-bottom: 3px; }
+    .ab-tech-nm { font-size: 0.78rem; font-weight: 800; color: #111a3b; }
+    .ab-tech-ds { font-size: 0.69rem; color: #64748b; margin-top: 2px; line-height: 1.25; }
+
+    /* Bottom Takeaways & Brand Card */
+    .ab-tk {
+        background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
+        padding: 10px 12px; height: 100%;
+    }
+    .ab-tk-hd { display: flex; align-items: center; gap: 7px; font-size: 0.8rem; font-weight: 800; color: #111a3b; margin-bottom: 4px; }
+    .ab-tk-ds { font-size: 0.73rem; color: #475569; line-height: 1.35; }
+    .ab-brand-box {
+        background: linear-gradient(135deg, #ecfdf5, #eff6ff);
+        border: 1px solid #bae6fd; border-radius: 12px;
+        padding: 14px 16px; display: flex; align-items: center; gap: 12px; height: 100%;
+    }
+    .ab-brand-ic {
+        width: 40px; height: 40px; border-radius: 11px;
+        background: #10b981; color: #ffffff; font-size: 1.25rem;
+        display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+    # ---------------- 2. TOP HEADER ----------------
+    st.markdown("""
+    <div class="ab-hdr">
+        <div class="ab-hdr-ic">i</div>
+        <div>
+            <div class="ab-hdr-title">About / Model Information</div>
+            <div class="ab-hdr-sub">Learn more about this project, the dataset, machine learning models, evaluation metrics and technology stack.</div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    # Active dataset stats (computed dynamically, never hardcoded)
+    raw, source_name = get_active_raw()
+    if raw is not None and not raw.empty:
+        col_types = _detect_eda_columns(raw)
+        ds_name = os.path.basename(source_name) if source_name else "Active Dataset"
+        total_records = f"{len(raw):,}"
+        total_features = f"{len(raw.columns)}"
+        missing_vals = f"{int(raw.isna().sum().sum()):,}"
+        dup_records = f"{int(raw.duplicated().sum()):,}"
+        num_feat_cnt = f"{len(col_types['num'])}"
+        cat_feat_cnt = f"{len(col_types['cat'])}"
+        reg_target = "AnnualPurchaseAmount" if "AnnualPurchaseAmount" in raw.columns else "Not Available"
+    else:
+        ds_name = "No Dataset Loaded"
+        total_records = total_features = missing_vals = dup_records = num_feat_cnt = cat_feat_cnt = "Not Available"
+        reg_target = "AnnualPurchaseAmount"
+
+    # ---------------- 3. FIRST ROW – THREE INFORMATION CARDS ----------------
+    r1_c1, r1_c2, r1_c3 = st.columns([1.05, 1.0, 1.15])
+
+    with r1_c1:
+        st.markdown("""
+        <div class="ab-card">
+            <div class="ab-card-hd">
+                <span class="ab-hd-ic" style="background:#e0e7ff;color:#4f63e8;">💡</span>
+                <span>Project Overview</span>
+            </div>
+            <div class="ab-body">
+                <b>RetailPulse</b> is a Machine Learning-based retail customer analytics dashboard built with Python and Streamlit to turn customer data into actionable insights.
+                <ul class="ab-cap-list">
+                    <li><span class="ab-chk">✓</span> Customer Segmentation (K-Means)</li>
+                    <li><span class="ab-chk">✓</span> Spending Prediction (Historical Estimation)</li>
+                    <li><span class="ab-chk">✓</span> Exploratory Data Analysis (EDA)</li>
+                    <li><span class="ab-chk">✓</span> Interactive Visualizations (Plotly)</li>
+                    <li><span class="ab-chk">✓</span> CSV / Excel Dataset Upload</li>
+                </ul>
+                The platform helps retail analysts understand purchasing behavior and evaluate spending potential across customer cohorts.
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with r1_c2:
+        st.markdown(f"""
+        <div class="ab-card">
+            <div class="ab-card-hd">
+                <span class="ab-hd-ic" style="background:#e0f2fe;color:#0284c7;">🗄️</span>
+                <span>Dataset Information</span>
+            </div>
+            <table class="ab-tbl">
+                <tr><td class="k">Dataset Name</td><td class="v">{ds_name}</td></tr>
+                <tr><td class="k">Total Records</td><td class="v">{total_records}</td></tr>
+                <tr><td class="k">Total Features</td><td class="v">{total_features}</td></tr>
+                <tr><td class="k">Missing Values</td><td class="v">{missing_vals}</td></tr>
+                <tr><td class="k">Duplicate Records</td><td class="v">{dup_records}</td></tr>
+                <tr><td class="k">Numerical Features</td><td class="v">{num_feat_cnt}</td></tr>
+                <tr><td class="k">Categorical Features</td><td class="v">{cat_feat_cnt}</td></tr>
+                <tr><td class="k">Regression Target</td><td class="v">{reg_target}</td></tr>
+            </table>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with r1_c3:
+        st.markdown("""
+        <div class="ab-card">
+            <div class="ab-card-hd">
+                <span class="ab-hd-ic" style="background:#f3e8ff;color:#7c3aed;">⚙️</span>
+                <span>Algorithms Used</span>
+            </div>
+            <div class="ab-algo" style="background:#f0fdf4;border-color:#bbf7d0;">
+                <div class="ab-algo-l">
+                    <div class="ab-algo-ic" style="background:#dcfce7;color:#16a34a;">🧩</div>
+                    <div>
+                        <div class="ab-algo-nm">K-Means Clustering</div>
+                        <div class="ab-algo-ds">Groups customers into Budget, Regular &amp; Premium segments</div>
+                    </div>
+                </div>
+                <span class="ab-badge" style="background:#dcfce7;color:#15803d;">Unsupervised • 3</span>
+            </div>
+            <div class="ab-algo" style="background:#eff6ff;border-color:#bfdbfe;">
+                <div class="ab-algo-l">
+                    <div class="ab-algo-ic" style="background:#dbeafe;color:#2563eb;">📐</div>
+                    <div>
+                        <div class="ab-algo-nm">Multiple Linear Regression</div>
+                        <div class="ab-algo-ds">Baseline linear model estimating AnnualPurchaseAmount</div>
+                    </div>
+                </div>
+                <span class="ab-badge" style="background:#dbeafe;color:#1d4ed8;">Baseline Reg.</span>
+            </div>
+            <div class="ab-algo" style="background:#f5f3ff;border-color:#ddd6fe;">
+                <div class="ab-algo-l">
+                    <div class="ab-algo-ic" style="background:#ede9fe;color:#7c3aed;">🚀</div>
+                    <div>
+                        <div class="ab-algo-nm">HistGradientBoostingRegressor</div>
+                        <div class="ab-algo-ds">Histogram-based gradient boosting for annual spending</div>
+                    </div>
+                </div>
+                <span class="ab-badge" style="background:#ede9fe;color:#6d28d9;">Advanced Reg.</span>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    st.write("")
+
+    
+    # ---------------- 6. FOURTH ROW – TECHNOLOGY STACK ----------------
+    tech_items = [
+        ("🐍", "Python", "Core programming language"),
+        ("🐼", "Pandas", "Data manipulation & cleaning"),
+        ("🔢", "NumPy", "Numerical array computations"),
+        ("🤖", "Scikit-learn", "ML pipelines & algorithms"),
+        ("🎈", "Streamlit", "Interactive web dashboard"),
+        ("📈", "Plotly", "Interactive charts & graphs"),
+        ("📉", "Matplotlib", "Static plotting & diagnostics"),
+        ("🎨", "Seaborn", "Statistical visualizations"),
+        ("💾", "Joblib / Pickle", "Model artifact persistence"),
+        ("🌿", "Git", "Distributed version control"),
+        ("🐙", "GitHub", "Source repository hosting"),
+    ]
+    tech_cards_html = "".join(
+        f'<div class="ab-tech"><div class="ab-tech-ic">{ic}</div>'
+        f'<div class="ab-tech-nm">{nm}</div><div class="ab-tech-ds">{ds}</div></div>'
+        for ic, nm, ds in tech_items
+    )
+    st.markdown(f"""
+    <div class="ab-card">
+        <div class="ab-card-hd">
+            <span class="ab-hd-ic" style="background:#e0f2fe;color:#0284c7;">🛠️</span>
+            <span>Technology Stack</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(6, 1fr);gap:10px;">
+            {tech_cards_html}
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.write("")
+
+    # ---------------- 7. BOTTOM ROW – KEY TAKEAWAYS & BRANDING ----------------
+    st.markdown("""
+    <div class="ab-card">
+        <div class="ab-card-hd">
+            <span class="ab-hd-ic" style="background:#fce7f3;color:#db2777;">🎯</span>
+            <span>Key Takeaways</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(4, 1fr) 1.35fr;gap:10px;align-items:stretch;">
+            <div class="ab-tk">
+                <div class="ab-tk-hd"><span style="color:#4f63e8;">✓</span> Customer Understanding</div>
+                <div class="ab-tk-ds">Segment customers into Budget, Regular, and Premium tiers based on purchasing behavior.</div>
+            </div>
+            <div class="ab-tk">
+                <div class="ab-tk-hd"><span style="color:#0891b2;">✓</span> Spending Estimation</div>
+                <div class="ab-tk-ds">Estimate historical AnnualPurchaseAmount using trained regression pipelines.</div>
+            </div>
+            <div class="ab-tk">
+                <div class="ab-tk-hd"><span style="color:#16a34a;">✓</span> Data-Driven Decisions</div>
+                <div class="ab-tk-ds">Identify high-potential cohorts, top categories, and regional spending patterns.</div>
+            </div>
+            <div class="ab-tk">
+                <div class="ab-tk-hd"><span style="color:#7c3aed;">✓</span> Interactive Analytics</div>
+                <div class="ab-tk-ds">Upload compatible CSV datasets and explore dynamic filters and visual insights.</div>
+            </div>
+            <div class="ab-brand-box">
+                <div class="ab-brand-ic">🚀</div>
+                <div>
+                    <div style="font-size:1.05rem;font-weight:800;color:#111a3b;">RetailPulse</div>
+                    <div style="font-size:0.78rem;color:#334155;font-weight:600;margin-top:2px;">
+                        Turning customer data into meaningful retail insights.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
 
 # =====================================================================
 # PAGE 1: OVERVIEW
@@ -2707,7 +3109,6 @@ if page == "Overview":
                     fig.update_yaxes(range=[0, best.annual_spend.max() * 1.24])
                     st.plotly_chart(tidy(fig), use_container_width=True)
 
-    # ---------------- ROW 4: QUICK INSIGHTS + CTA ----------------
     st.write("")
     items = []
     top_q = df[df.valuable].annual_spend.mean()
@@ -2746,8 +3147,6 @@ if page == "Overview":
             with our ML-powered insights.</p></div>""", unsafe_allow_html=True)
         st.button("Go to Detailed Analysis →", on_click=go_analysis)
 
-# PAGE 2: CUSTOMER SEGMENTATION
-# =====================================================================
 elif page == "Customer Segmentation":
     render_customer_segmentation()
 
@@ -2757,10 +3156,8 @@ elif page == "Spending Prediction":
 elif page == "Data Analysis":
     render_data_analysis()
 
-
-# =====================================================================
-# OTHER VACANT SECTIONS
-# =====================================================================
+elif page == "About":
+    render_about()
 else:
     st.markdown(f'<div class="welcome">{page}</div>', unsafe_allow_html=True)
     st.markdown("""<div class="vacant"><div style="font-size:2.5rem">🚧</div>
