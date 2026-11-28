@@ -40,6 +40,7 @@ COLUMNS = {
     "tenure": None,       # CustomerTenure
     "return_rate": None,  # ReturnRate
 }
+
 VALUABLE_TOP_PCT = 7.5           # "valuable customer" = top X% by spend
 CURRENCY = "₹"
 # =====================================================================
@@ -140,7 +141,44 @@ section.main div[data-testid="stRadio"] div[role="radiogroup"] label * {
     opacity: 1 !important;
     font-weight: 600 !important;
 }
-/* Sidebar Upload Dropzone Contrast */
+/* High-contrast dark text for captions and horizontal tabs */
+/* High-contrast Data Analysis horizontal tabs */
+div[data-baseweb="tab-list"] {
+    gap: 0.4rem !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+}
+div[data-baseweb="tab-list"] [data-baseweb="tab"],
+div[data-baseweb="tab-list"] [data-baseweb="tab"] p,
+div[data-baseweb="tab-list"] [data-baseweb="tab"] span,
+div[data-baseweb="tab-list"] [data-baseweb="tab"] div,
+div[data-baseweb="tab-list"] [role="tab"],
+div[data-baseweb="tab-list"] [role="tab"] * {
+    color: #14243A !important;
+    opacity: 1 !important;
+    font-weight: 600 !important;
+    background-color: transparent !important;
+}
+div[data-baseweb="tab-list"] [data-baseweb="tab"]:hover,
+div[data-baseweb="tab-list"] [data-baseweb="tab"]:hover *,
+div[data-baseweb="tab-list"] [role="tab"]:hover,
+div[data-baseweb="tab-list"] [role="tab"]:hover * {
+    color: #4f63e8 !important;
+    background-color: rgba(79, 99, 232, 0.08) !important;
+    border-radius: 6px 6px 0 0 !important;
+}
+div[data-baseweb="tab-list"] [aria-selected="true"],
+div[data-baseweb="tab-list"] [aria-selected="true"] p,
+div[data-baseweb="tab-list"] [aria-selected="true"] span,
+div[data-baseweb="tab-list"] [aria-selected="true"] div,
+div[data-baseweb="tab-list"] [aria-selected="true"] * {
+    color: #4f63e8 !important;
+    opacity: 1 !important;
+    font-weight: 700 !important;
+}
+div[data-baseweb="tab-highlight"] {
+    background-color: #4f63e8 !important;
+    height: 3px !important;
+}/* Sidebar Upload Dropzone Contrast */
 section[data-testid="stSidebar"] div[data-testid="stFileUploader"] section {
     background: #1e294b; border: 1px dashed #475569; border-radius: 10px; padding: 8px 10px;
 }
@@ -1192,470 +1230,1063 @@ def render_spending_prediction():
                         """,
                         unsafe_allow_html=True,
                     )
+@st.cache_data(show_spinner=False)
+def _evaluate_reg_and_kmeans_on_default(data_path: str, mtime: float) -> dict:
+    """
+    Reproduces the exact held-out test evaluations from:
+      - 3_Retail_Model_Reg.ipynb (test_size=0.2, random_state=42) + permutation importance
+      - 5_Retail_Model_Kmeans.ipynb (train_test_split test_size=0.2, random_state=42, silhouette sample_size=10000)
+    Uses only the saved regression and clustering models. Never retrains or loads classification models.
+    """
+    from sklearn.inspection import permutation_importance
+    from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score, silhouette_score
+    from sklearn.model_selection import train_test_split
+
+    results = {"reg": None, "reg_imp": None, "km": None}
+    if not os.path.exists(data_path):
+        return results
+
+    base_df = pd.read_csv(data_path)
+    if "Recency" not in base_df.columns and "LastPurchaseDate" in base_df.columns:
+        base_df["Recency"] = (
+            pd.Timestamp("2025-12-31") - pd.to_datetime(base_df["LastPurchaseDate"], errors="coerce")
+        ).dt.days
+
+    # 1. Regression Evaluation & Held-Out Permutation Importance (3_Retail_Model_Reg.ipynb)
+    reg_model, reg_err = load_spending_model()
+    if reg_err is None and "AnnualPurchaseAmount" in base_df.columns:
+        reg_feats = (
+            list(reg_model.feature_names_in_)
+            if hasattr(reg_model, "feature_names_in_")
+            else list(SPENDING_FEATURES)
+        )
+        if all(f in base_df.columns for f in reg_feats):
+            y_all = pd.to_numeric(base_df["AnnualPurchaseAmount"], errors="coerce")
+            valid_mask = y_all.notna()
+            X_reg = base_df.loc[valid_mask, reg_feats].apply(pd.to_numeric, errors="coerce")
+            y_reg = y_all.loc[valid_mask]
+            if len(y_reg) >= 10:
+                _, X_test_r, _, y_test_r = train_test_split(
+                    X_reg, y_reg, test_size=0.2, random_state=42
+                )
+                y_pred_r = reg_model.predict(X_test_r)
+                results["reg"] = {
+                    "r2": float(r2_score(y_test_r, y_pred_r)),
+                    "rmse": float(np.sqrt(mean_squared_error(y_test_r, y_pred_r))),
+                    "mae": float(mean_absolute_error(y_test_r, y_pred_r)),
+                    "test_rows": int(len(y_test_r)),
+                }
+                sub_n = min(15_000, len(X_test_r))
+                X_perm = X_test_r.sample(sub_n, random_state=42)
+                y_perm = y_test_r.loc[X_perm.index]
+                perm = permutation_importance(
+                    reg_model,
+                    X_perm,
+                    y_perm,
+                    n_repeats=5,
+                    random_state=42,
+                    scoring="r2",
+                )
+                results["reg_imp"] = pd.DataFrame({
+                    "Feature": reg_feats,
+                    "Importance": perm.importances_mean,
+                    "Std": perm.importances_std,
+                }).sort_values("Importance", ascending=True)
+
+    # 2. K-Means Clustering Summary & Silhouette Score (5_Retail_Model_Kmeans.ipynb)
+    km_bundle, km_err = load_kmeans_bundle()
+    if km_err is None:
+        km_feats = list(km_bundle["features"])
+        if all(f in base_df.columns for f in km_feats):
+            X_km = base_df[km_feats].apply(pd.to_numeric, errors="coerce")
+            X_train_k, _ = train_test_split(X_km, test_size=0.2, random_state=42)
+            km_pipe = km_bundle["pipeline"]
+            c_names = km_bundle["cluster_names"]
+            train_clusters = km_pipe.predict(X_train_k)
+            X_scaled = km_pipe.named_steps["scaler"].transform(
+                km_pipe.named_steps["imputer"].transform(X_train_k)
+            )
+            sil = float(
+                silhouette_score(
+                    X_scaled,
+                    train_clusters,
+                    sample_size=min(10_000, len(X_train_k)),
+                    random_state=42,
+                )
+            )
+            all_clusters = km_pipe.predict(X_km)
+            seg_counts = pd.Series(all_clusters).map(c_names).value_counts().to_dict()
+            results["km"] = {
+                "n_clusters": int(len(c_names)),
+                "cluster_names": [c_names[k] for k in sorted(c_names.keys())],
+                "distribution": seg_counts,
+                "silhouette": sil,
+            }
+
+    return results
 
 
-# def render_spending_prediction():
-#     """Renders the redesigned Spending Prediction page with cohort filters, regional/category comparisons, accuracy metrics, and insights."""
-#     st.markdown(
-#         '<div class="welcome">Spending <span style="color:#4f63e8">Prediction</span></div>',
-#         unsafe_allow_html=True,
-#     )
-#     st.markdown(
-#         '<div class="tagline">Actual vs. predicted annual spending across regions and product categories '
-#         '&nbsp;•&nbsp; Powered by pre-trained HistGradientBoosting regression</div>',
-#         unsafe_allow_html=True,
-#     )
+def _detect_eda_columns(df: pd.DataFrame) -> dict:
+    """Dynamically classifies columns into ID-like, date-like, numerical features, and categorical features."""
+    id_cols, date_cols, num_cols, cat_cols = [], [], [], []
+    for col in df.columns:
+        low = str(col).lower().strip()
+        if low in ("customerid", "customer_id", "id", "user_id", "userid") or low.endswith("_id") or low.endswith("id"):
+            id_cols.append(col)
+            continue
+        if "date" in low or pd.api.types.is_datetime64_any_dtype(df[col]):
+            date_cols.append(col)
+            continue
+        if pd.api.types.is_numeric_dtype(df[col]):
+            num_cols.append(col)
+        else:
+            s_nonnull = df[col].dropna()
+            if not s_nonnull.empty and pd.to_numeric(s_nonnull, errors="coerce").notna().mean() > 0.9:
+                num_cols.append(col)
+                continue
+            cat_cols.append(col)
+    return {"id": id_cols, "date": date_cols, "num": num_cols, "cat": cat_cols}
 
-#     raw, source_name = get_active_raw()
-#     if raw is None or raw.empty:
-#         st.markdown(
-#             """<div class="vacant"><div style="font-size:2.5rem">📂</div>
-#             <h3>No dataset available</h3>
-#             <p>Ensure <b>Data/Main_Clean.csv</b> exists or upload a CSV/Excel file in the left sidebar.</p></div>""",
-#             unsafe_allow_html=True,
-#         )
-#         return
 
-#     st.markdown(
-#         f'<div style="color:#334155;font-size:0.84rem;font-weight:600;margin:-4px 0 12px 0;">'
-#         f'📁 Active Dataset: <span style="color:#111a3b;">{source_name}</span> ({len(raw):,} total records)</div>',
-#         unsafe_allow_html=True,
-#     )
+def _compute_data_quality_summary(df: pd.DataFrame, col_types: dict) -> tuple[pd.DataFrame, int, str, str]:
+    """Builds a dynamic data quality summary table, duplicate count, and holistic quality status."""
+    n_rows = max(len(df), 1)
+    total_cells = max(df.shape[0] * df.shape[1], 1)
+    total_missing = int(df.isna().sum().sum())
+    miss_pct = (total_missing / total_cells) * 100.0
 
-#     reg_model, model_err = load_spending_model()
-#     if model_err:
-#         st.error(f"❌ {model_err}")
-#         return
+    issues = []
+    null_series = df.isna().sum()
+    for col, cnt in null_series[null_series > 0].sort_values(ascending=False).items():
+        issues.append({
+            "Issue": f"Missing {col}",
+            "Count": int(cnt),
+            "Percentage": f"{(cnt / n_rows) * 100:.2f}%",
+        })
 
-#     expected_features = (
-#         list(reg_model.feature_names_in_)
-#         if hasattr(reg_model, "feature_names_in_")
-#         else list(SPENDING_FEATURES)
-#     )
+    for c_col in col_types["cat"]:
+        s_low = df[c_col].dropna().astype(str).str.strip().str.lower()
+        unk_cnt = int(s_low.isin(["unknown", "other", "na", "n/a", "none", ""]).sum())
+        if unk_cnt > 0:
+            issues.append({
+                "Issue": f"Unknown / Other {c_col}",
+                "Count": unk_cnt,
+                "Percentage": f"{(unk_cnt / n_rows) * 100:.2f}%",
+            })
 
-#     work_df = _resolve_recency_column(raw.copy())
+    for non_neg in ["Age", "AnnualIncome", "PurchaseFrequency", "AnnualPurchaseAmount", "CustomerTenure", "ReturnRate"]:
+        if non_neg in df.columns:
+            s_num = pd.to_numeric(df[non_neg], errors="coerce")
+            neg_cnt = int((s_num < 0).sum())
+            if neg_cnt > 0:
+                issues.append({
+                    "Issue": f"Negative {non_neg}",
+                    "Count": neg_cnt,
+                    "Percentage": f"{(neg_cnt / n_rows) * 100:.2f}%",
+                })
 
-#     # Convert CustomerTenureMonths -> CustomerTenure (in years) if CustomerTenure is absent
-#     if "CustomerTenure" not in work_df.columns and "CustomerTenureMonths" in work_df.columns:
-#         work_df["CustomerTenure"] = pd.to_numeric(work_df["CustomerTenureMonths"], errors="coerce") / 12.0
+    dup_rows = int(df.duplicated().sum())
+    issues.append({
+        "Issue": "Duplicate Records",
+        "Count": dup_rows,
+        "Percentage": f"{(dup_rows / n_rows) * 100:.2f}%",
+    })
+    if col_types["id"]:
+        primary_id = col_types["id"][0]
+        dup_ids = int(df[primary_id].dropna().duplicated().sum())
+        issues.append({
+            "Issue": f"Duplicate {primary_id}s",
+            "Count": dup_ids,
+            "Percentage": f"{(dup_ids / n_rows) * 100:.2f}%",
+        })
 
-#     # Case/space-insensitive column matching for remaining features
-#     norm_col_map = {c.lower().replace(" ", "").replace("_", ""): c for c in work_df.columns}
-#     missing_cols = []
-#     feat_df = pd.DataFrame(index=work_df.index)
+    unk_total = sum(
+        r["Count"] for r in issues if r["Issue"].startswith("Unknown") or r["Issue"].startswith("Negative")
+    )
+    unk_pct = (unk_total / n_rows) * 100.0
+    dup_pct = (dup_rows / n_rows) * 100.0
 
-#     for feat in expected_features:
-#         if feat in work_df.columns:
-#             feat_df[feat] = pd.to_numeric(work_df[feat], errors="coerce")
-#         else:
-#             matched = norm_col_map.get(feat.lower().replace(" ", "").replace("_", ""))
-#             if matched is not None:
-#                 feat_df[feat] = pd.to_numeric(work_df[matched], errors="coerce")
-#             else:
-#                 missing_cols.append(feat)
-#                 feat_df[feat] = np.nan
+    if miss_pct < 1.5 and dup_pct == 0 and unk_pct < 2.0:
+        status = "Good"
+        reason = f"{miss_pct:.2f}% missing, {dup_rows:,} duplicates"
+    elif miss_pct < 5.0 and dup_pct < 1.0 and unk_pct < 10.0:
+        status = "Fair"
+        reason = f"{miss_pct:.2f}% missing, {dup_rows:,} dup rows, {unk_total:,} unknown/invalid"
+    else:
+        status = "Needs Attention"
+        reason = f"{miss_pct:.2f}% missing, {dup_rows:,} dup rows, {unk_total:,} unknown/invalid"
 
-#     if len(missing_cols) == len(expected_features) or feat_df.isna().all().all():
-#         st.warning(
-#             f"⚠️ Cannot run Spending Prediction because none of the required model features "
-#             f"(`{expected_features}`) are available in **{source_name}**."
-#         )
-#         return
+    return pd.DataFrame(issues), dup_rows, status, reason
 
-#     if missing_cols:
-#         st.info(
-#             f"ℹ️ **{source_name}** is missing **{', '.join(missing_cols)}**. "
-#             f"Using the saved regression pipeline's built-in median imputer for those feature(s)."
-#         )
 
-#     if feat_df.isna().all().all():
-#         st.warning("⚠️ None of the six required model features contain valid numeric values in the active dataset.")
-#         return
+def render_data_analysis():
+    """Renders the 6-tab Exploratory Data Analysis (EDA) page for RetailPulse."""
+    # Page Title & Description
+    st.markdown(
+        '<div class="welcome">Data Analysis <span style="color:#4f63e8">(EDA)</span></div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        '<div class="tagline">Explore customer data, discover patterns, understand relationships, '
+        'and assess data quality.</div>',
+        unsafe_allow_html=True,
+    )
 
-#     work_df["PredictedAnnualPurchaseAmount"] = reg_model.predict(feat_df[expected_features])
-#     work_df["_actual_spend"] = (
-#         pd.to_numeric(work_df["AnnualPurchaseAmount"], errors="coerce")
-#         if "AnnualPurchaseAmount" in work_df.columns
-#         else np.nan
-#     )
+    raw, source_name = get_active_raw()
+    if raw is None or raw.empty:
+        st.markdown(
+            """<div class="vacant"><div style="font-size:2.5rem">📂</div>
+            <h3>No dataset available</h3>
+            <p>Ensure <b>Data/Main_Clean.csv</b> exists or upload a CSV/Excel file in the left sidebar.</p></div>""",
+            unsafe_allow_html=True,
+        )
+        return
 
-#     q = st.session_state.get("search", "").strip().lower()
-#     if q:
-#         search_cols = [c for c in ["CustomerID", "Region", "Gender", "ProductCategory"] if c in work_df.columns]
-#         if search_cols:
-#             mask = work_df[search_cols].astype(str).apply(lambda s: s.str.lower().str.contains(q)).any(axis=1)
-#             work_df = work_df.loc[mask].copy()
-#             if work_df.empty:
-#                 st.warning(f"No customers match “{q}”.")
-#                 return
+    st.markdown(
+        f'<div style="color:#334155;font-size:0.84rem;font-weight:600;margin:-4px 0 10px 0;">'
+        f'📁 Active Dataset: <span style="color:#111a3b;">{source_name}</span> ({len(raw):,} total records)</div>',
+        unsafe_allow_html=True,
+    )
 
-#     # ---------------- 3. COHORT FILTERS (Region, Age Group, Product Category) ----------------
-#     filtered_df = _apply_spending_filters(work_df)
-#     if filtered_df.empty:
-#         st.warning("⚠️ No customers match the selected filters. Clear one or more filters to view spending analysis.")
-#         return
+    # Six Horizontal Tabs
+    tabs = st.tabs([
+        "Overview",
+        "Correlation & Relationships",
+        "Distributions",
+        "Box Plots & Outliers",
+        "Missing Values",
+        "Scatter Plots",
+    ])
 
-#     st.write("")
+    # Global Filters (Region, Gender, ProductCategory + Reset Filters)
+    def _reset_eda_filters():
+        st.session_state["eda_reg"] = []
+        st.session_state["eda_gen"] = []
+        st.session_state["eda_cat"] = []
 
-#     # ---------------- 4. FOUR KPI CARDS ----------------
-#     total_cust = int(len(filtered_df))
-#     valid_act = filtered_df["_actual_spend"].dropna()
-#     valid_pred = filtered_df["PredictedAnnualPurchaseAmount"].dropna()
-#     valid_both = filtered_df.dropna(subset=["_actual_spend", "PredictedAnnualPurchaseAmount"])
+    with st.container(border=True):
+        f1, f2, f3, f4 = st.columns([1.2, 1.2, 1.2, 0.65])
+        filtered_df = raw.copy()
 
-#     avg_actual_txt = money(float(valid_act.mean())) if not valid_act.empty else "N/A"
-#     avg_actual_sub = f"Across {len(valid_act):,} observed records" if not valid_act.empty else "No actual spend values"
+        with f1:
+            if "Region" in filtered_df.columns:
+                reg_vals = filtered_df["Region"].fillna("Unknown").astype(str)
+                reg_opts = sorted(reg_vals.unique().tolist())
+                sel_reg = st.multiselect("Region", options=reg_opts, default=[], placeholder="All Regions", key="eda_reg")
+                if sel_reg:
+                    filtered_df = filtered_df[reg_vals.isin(sel_reg)]
+            else:
+                st.selectbox("Region", options=["All"], disabled=True, key="eda_reg_na")
 
-#     avg_pred_txt = money(float(valid_pred.mean())) if not valid_pred.empty else "N/A"
-#     avg_pred_sub = (
-#         f"Median {money(float(valid_pred.median()))} (model output)"
-#         if not valid_pred.empty
-#         else "No predictions available"
-#     )
+        with f2:
+            if "Gender" in filtered_df.columns:
+                gen_vals = filtered_df["Gender"].fillna("Unknown").astype(str)
+                gen_opts = sorted(gen_vals.unique().tolist())
+                sel_gen = st.multiselect("Gender", options=gen_opts, default=[], placeholder="All Genders", key="eda_gen")
+                if sel_gen:
+                    filtered_df = filtered_df[gen_vals.isin(sel_gen)]
+            else:
+                st.selectbox("Gender", options=["All"], disabled=True, key="eda_gen_na")
 
-#     if not valid_both.empty:
-#         abs_errors = (valid_both["_actual_spend"] - valid_both["PredictedAnnualPurchaseAmount"]).abs()
-#         mae_kpi_txt = money(float(abs_errors.mean()))
-#         mae_kpi_sub = f"Avg |Actual − Predicted| ({len(valid_both):,} rows)"
-#     else:
-#         mae_kpi_txt = "N/A"
-#         mae_kpi_sub = "Requires actual & predicted values"
+        with f3:
+            if "ProductCategory" in filtered_df.columns:
+                cat_vals = filtered_df["ProductCategory"].fillna("Unknown").astype(str)
+                cat_opts = sorted(cat_vals.unique().tolist())
+                sel_cat = st.multiselect("ProductCategory", options=cat_opts, default=[], placeholder="All Categories", key="eda_cat")
+                if sel_cat:
+                    filtered_df = filtered_df[cat_vals.isin(sel_cat)]
+            else:
+                st.selectbox("ProductCategory", options=["All"], disabled=True, key="eda_cat_na")
 
-#     c = st.columns(4)
-#     kpi(c[0], "👥", "Total Customers", f"{total_cust:,}", "Filtered cohort size", "#e8f1fd")
-#     kpi(c[1], "🧾", "Avg. Actual Annual Spending", avg_actual_txt, avg_actual_sub, "#e3f6ec")
-#     kpi(c[2], "📈", "Avg. Predicted Annual Spending", avg_pred_txt, avg_pred_sub, "#f0eafd")
-#     kpi(c[3], "🎯", "Mean Absolute Prediction Error", mae_kpi_txt, mae_kpi_sub, "#fdf3df")
+        with f4:
+            st.markdown("<div style='height:27px;'></div>", unsafe_allow_html=True)
+            st.button("🔄 Reset Filters", on_click=_reset_eda_filters, use_container_width=True)
 
-#     st.write("")
+    # Apply Top Search Filter if typed
+    q = st.session_state.get("search", "").strip().lower()
+    if q:
+        search_cols = [c for c in ["CustomerID", "Region", "Gender", "ProductCategory", "CustomerSegment"] if c in filtered_df.columns]
+        if search_cols:
+            filtered_df = filtered_df[
+                filtered_df[search_cols].astype(str).apply(lambda s: s.str.lower().str.contains(q)).any(axis=1)
+            ]
 
-#     # ---------------- 5. REGIONAL SPENDING ANALYSIS ----------------
-#     reg_summary = pd.DataFrame()
-#     if "Region" in filtered_df.columns and filtered_df["Region"].notna().any():
-#         st.markdown('<div class="sec" style="margin-bottom:8px;">Regional Spending Analysis</div>', unsafe_allow_html=True)
-#         reg_summary = _build_grouped_spending_table(filtered_df, "Region", "Region")
+    if filtered_df.empty:
+        st.warning("⚠️ No records match the active filter combination. Click **Reset Filters** to restore all records.")
+        return
 
-#         if not reg_summary.empty:
-#             reg_col_chart, reg_col_tbl = st.columns([1.25, 1])
+    col_types = _detect_eda_columns(filtered_df)
+    num_features = col_types["num"]
+    cat_features = col_types["cat"]
+    analytical_features = [c for c in filtered_df.columns if c not in col_types["id"]]
 
-#             with reg_col_chart:
-#                 st.markdown('<div class="card"><h4>Actual vs Predicted Annual Spending by Region</h4>', unsafe_allow_html=True)
-#                 fig_reg = go.Figure()
-#                 fig_reg.add_trace(
-#                     go.Bar(
-#                         name="Average Actual Spending",
-#                         x=reg_summary["Region"],
-#                         y=reg_summary["_avg_actual"],
-#                         marker_color="#22c277",
-#                         text=[money(v) if pd.notna(v) else "N/A" for v in reg_summary["_avg_actual"]],
-#                         textposition="outside",
-#                         cliponaxis=False,
-#                         textfont=dict(size=10, color="#172033"),
-#                         hovertemplate="<b>%{x}</b><br>Avg Actual: %{text}<extra></extra>",
-#                     )
-#                 )
-#                 fig_reg.add_trace(
-#                     go.Bar(
-#                         name="Average Predicted Spending",
-#                         x=reg_summary["Region"],
-#                         y=reg_summary["_avg_pred"],
-#                         marker_color="#3b82f6",
-#                         text=[money(v) if pd.notna(v) else "N/A" for v in reg_summary["_avg_pred"]],
-#                         textposition="outside",
-#                         cliponaxis=False,
-#                         textfont=dict(size=10, color="#172033"),
-#                         hovertemplate="<b>%{x}</b><br>Avg Predicted: %{text}<extra></extra>",
-#                     )
-#                 )
-#                 max_reg_y = float(
-#                     np.nanmax([reg_summary["_avg_actual"].max(), reg_summary["_avg_pred"].max()])
-#                 )
-#                 max_reg_y = max_reg_y if pd.notna(max_reg_y) and max_reg_y > 0 else 1000.0
-#                 fig_reg = style_chart(fig_reg, h=330)
-#                 fig_reg.update_layout(
-#                     barmode="group",
-#                     bargap=0.22,
-#                     bargroupgap=0.08,
-#                     margin=dict(l=12, r=16, t=44, b=16),
-#                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
-#                 )
-#                 fig_reg.update_xaxes(title_text="Region")
-#                 fig_reg.update_yaxes(
-#                     title_text=f"Average Annual Spending ({CURRENCY})",
-#                     tickprefix=CURRENCY,
-#                     tickformat="~s",
-#                     gridcolor="#e2e8f0",
-#                     range=[0, max_reg_y * 1.28],
-#                 )
-#                 st.plotly_chart(fig_reg, use_container_width=True)
-#                 st.markdown("</div>", unsafe_allow_html=True)
+    num_df = pd.DataFrame(index=filtered_df.index)
+    for c in num_features:
+        num_df[c] = pd.to_numeric(filtered_df[c], errors="coerce")
 
-#             with reg_col_tbl:
-#                 with st.container(border=True):
-#                     st.markdown('<div class="ct">📋 Regional Summary</div>', unsafe_allow_html=True)
-#                     reg_display = pd.DataFrame({
-#                         "Region": reg_summary["Region"],
-#                         "Customer Count": reg_summary["Customer Count"].map(lambda x: f"{x:,}"),
-#                         "Avg Actual Spending": reg_summary["_avg_actual"].map(lambda v: money(v) if pd.notna(v) else "N/A"),
-#                         "Avg Predicted Spending": reg_summary["_avg_pred"].map(lambda v: money(v) if pd.notna(v) else "N/A"),
-#                         "Mean Absolute Error": reg_summary["_mae"].map(lambda v: money(v) if pd.notna(v) else "N/A"),
-#                     })
-#                     st.dataframe(reg_display, hide_index=True, use_container_width=True)
+    dq_table, dup_count, dq_status, dq_reason = _compute_data_quality_summary(filtered_df, col_types)
 
-#         st.write("")
+    # Four Dynamic KPI Cards
+    total_rows = int(len(filtered_df))
+    pct_of_raw = (total_rows / max(len(raw), 1)) * 100.0
+    total_cells = max(filtered_df.shape[0] * filtered_df.shape[1], 1)
+    missing_cells = int(filtered_df.isna().sum().sum())
+    missing_pct = (missing_cells / total_cells) * 100.0
 
-#     # ---------------- 6. PRODUCT CATEGORY SPENDING ANALYSIS ----------------
-#     cat_summary = pd.DataFrame()
-#     if "ProductCategory" in filtered_df.columns and filtered_df["ProductCategory"].notna().any():
-#         st.markdown('<div class="sec" style="margin-bottom:8px;">Product Category Spending Analysis</div>', unsafe_allow_html=True)
-#         cat_summary = _build_grouped_spending_table(filtered_df, "ProductCategory", "Product Category")
+    st.write("")
+    k_cols = st.columns(4)
+    kpi(k_cols[0], "👥", "Total Customers", f"{total_rows:,}", f"{pct_of_raw:.1f}% of active dataset", "#e8f1fd")
+    kpi(k_cols[1], "🧩", "Total Features", f"{len(analytical_features)}", f"Excludes {len(col_types['id'])} ID column(s)", "#e3f6ec")
+    kpi(k_cols[2], "🔍", "Missing Values", f"{missing_cells:,}", f"({missing_pct:.2f}% of total cells)", "#f0eafd")
+    kpi(k_cols[3], "✅" if dq_status == "Good" else "⚠️", "Data Quality", dq_status, dq_reason, "#fdf3df")
+    st.write("")
 
-#         if not cat_summary.empty:
-#             cat_col_chart, cat_col_tbl = st.columns([1.25, 1])
+    corr_pearson = num_df.corr(method="pearson") if len(num_features) >= 2 else pd.DataFrame()
+    is_default_ds = (source_name == DEFAULT_DATA_PATH and os.path.exists(DEFAULT_DATA_PATH))
+    model_eval = (
+        _evaluate_reg_and_kmeans_on_default(DEFAULT_DATA_PATH, os.path.getmtime(DEFAULT_DATA_PATH))
+        if is_default_ds
+        else {"reg": None, "reg_imp": None, "km": None}
+    )
 
-#             with cat_col_chart:
-#                 st.markdown(
-#                     '<div class="card"><h4>Actual vs Predicted Annual Spending by Product Category</h4>',
-#                     unsafe_allow_html=True,
-#                 )
-#                 fig_cat = go.Figure()
-#                 fig_cat.add_trace(
-#                     go.Bar(
-#                         name="Average Actual Spending",
-#                         x=cat_summary["Product Category"],
-#                         y=cat_summary["_avg_actual"],
-#                         marker_color="#22c277",
-#                         text=[money(v) if pd.notna(v) else "N/A" for v in cat_summary["_avg_actual"]],
-#                         textposition="outside",
-#                         cliponaxis=False,
-#                         textfont=dict(size=10, color="#172033"),
-#                         hovertemplate="<b>%{x}</b><br>Avg Actual: %{text}<extra></extra>",
-#                     )
-#                 )
-#                 fig_cat.add_trace(
-#                     go.Bar(
-#                         name="Average Predicted Spending",
-#                         x=cat_summary["Product Category"],
-#                         y=cat_summary["_avg_pred"],
-#                         marker_color="#4f63e8",
-#                         text=[money(v) if pd.notna(v) else "N/A" for v in cat_summary["_avg_pred"]],
-#                         textposition="outside",
-#                         cliponaxis=False,
-#                         textfont=dict(size=10, color="#172033"),
-#                         hovertemplate="<b>%{x}</b><br>Avg Predicted: %{text}<extra></extra>",
-#                     )
-#                 )
-#                 max_cat_y = float(
-#                     np.nanmax([cat_summary["_avg_actual"].max(), cat_summary["_avg_pred"].max()])
-#                 )
-#                 max_cat_y = max_cat_y if pd.notna(max_cat_y) and max_cat_y > 0 else 1000.0
-#                 fig_cat = style_chart(fig_cat, h=340)
-#                 fig_cat.update_layout(
-#                     barmode="group",
-#                     bargap=0.22,
-#                     bargroupgap=0.08,
-#                     margin=dict(l=12, r=16, t=44, b=28),
-#                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
-#                 )
-#                 fig_cat.update_xaxes(
-#                     title_text="Product Category",
-#                     tickangle=-18 if len(cat_summary) > 5 else 0,
-#                 )
-#                 fig_cat.update_yaxes(
-#                     title_text=f"Average Annual Spending ({CURRENCY})",
-#                     tickprefix=CURRENCY,
-#                     tickformat="~s",
-#                     gridcolor="#e2e8f0",
-#                     range=[0, max_cat_y * 1.28],
-#                 )
-#                 st.plotly_chart(fig_cat, use_container_width=True)
-#                 st.markdown("</div>", unsafe_allow_html=True)
+    # =========================================================================
+    # TAB 1: OVERVIEW
+    # =========================================================================
+    with tabs[0]:
+        # Row 1: Region Distribution | Gender Distribution | ProductCategory Donut
+        ov_r1 = st.columns([1, 1, 1.05])
 
-#             with cat_col_tbl:
-#                 with st.container(border=True):
-#                     st.markdown('<div class="ct">📋 Category Summary</div>', unsafe_allow_html=True)
-#                     cat_display = pd.DataFrame({
-#                         "Product Category": cat_summary["Product Category"],
-#                         "Customer Count": cat_summary["Customer Count"].map(lambda x: f"{x:,}"),
-#                         "Avg Actual Spending": cat_summary["_avg_actual"].map(lambda v: money(v) if pd.notna(v) else "N/A"),
-#                         "Avg Predicted Spending": cat_summary["_avg_pred"].map(lambda v: money(v) if pd.notna(v) else "N/A"),
-#                         "Mean Absolute Error": cat_summary["_mae"].map(lambda v: money(v) if pd.notna(v) else "N/A"),
-#                     })
-#                     st.dataframe(cat_display, hide_index=True, use_container_width=True)
+        with ov_r1[0]:
+            st.markdown('<div class="card"><h4>🌍 Customer Distribution by Region</h4>', unsafe_allow_html=True)
+            if "Region" in filtered_df.columns:
+                reg_vc = filtered_df["Region"].fillna("Unknown").astype(str).value_counts()
+                fig_reg_d = go.Figure(
+                    go.Bar(
+                        x=reg_vc.index.tolist(),
+                        y=reg_vc.values.tolist(),
+                        marker_color=PALETTE[: len(reg_vc)],
+                        text=[f"{v:,}" for v in reg_vc.values],
+                        textposition="outside",
+                        cliponaxis=False,
+                        textfont=dict(size=10, color="#172033"),
+                        hovertemplate="<b>%{x}</b><br>Customers: %{y:,}<extra></extra>",
+                    )
+                )
+                fig_reg_d = style_chart(fig_reg_d, h=270)
+                fig_reg_d.update_layout(showlegend=False, margin=dict(l=8, r=8, t=18, b=20))
+                fig_reg_d.update_yaxes(range=[0, reg_vc.max() * 1.25], gridcolor="#e2e8f0", tickformat="~s")
+                st.plotly_chart(fig_reg_d, use_container_width=True)
+            else:
+                st.info("`Region` column not present in active dataset.")
+            st.markdown("</div>", unsafe_allow_html=True)
 
-#         st.write("")
+        with ov_r1[1]:
+            st.markdown('<div class="card"><h4>🧑 Customer Distribution by Gender</h4>', unsafe_allow_html=True)
+            if "Gender" in filtered_df.columns:
+                gen_vc = filtered_df["Gender"].fillna("Unknown").astype(str).value_counts()
+                fig_gen_d = go.Figure(
+                    go.Bar(
+                        x=gen_vc.index.tolist(),
+                        y=gen_vc.values.tolist(),
+                        marker_color=["#3b82f6", "#22c277", "#fb923c", "#8b5cf6"][: len(gen_vc)],
+                        text=[f"{v:,} ({v/total_rows:.1%})" for v in gen_vc.values],
+                        textposition="outside",
+                        cliponaxis=False,
+                        textfont=dict(size=10, color="#172033"),
+                        hovertemplate="<b>%{x}</b><br>Customers: %{y:,}<extra></extra>",
+                    )
+                )
+                fig_gen_d = style_chart(fig_gen_d, h=270)
+                fig_gen_d.update_layout(showlegend=False, margin=dict(l=8, r=8, t=18, b=20))
+                fig_gen_d.update_yaxes(range=[0, gen_vc.max() * 1.25], gridcolor="#e2e8f0", tickformat="~s")
+                st.plotly_chart(fig_gen_d, use_container_width=True)
+            else:
+                st.info("`Gender` column not present in active dataset.")
+            st.markdown("</div>", unsafe_allow_html=True)
 
-#     # ---------------- 7. PREDICTION ACCURACY ANALYSIS ----------------
-#     st.markdown('<div class="sec" style="margin-bottom:4px;">Prediction Accuracy Analysis</div>', unsafe_allow_html=True)
-#     st.markdown(
-#         '<div style="color:#475569;font-size:0.82rem;margin-bottom:10px;">'
-#         'ℹ️ These evaluation metrics measure <b>regression model accuracy</b> on the filtered cohort '
-#         '(comparing predicted vs. observed <code>AnnualPurchaseAmount</code>), not customer revenue.</div>',
-#         unsafe_allow_html=True,
-#     )
+        with ov_r1[2]:
+            st.markdown('<div class="card"><h4>🍩 ProductCategory Distribution</h4>', unsafe_allow_html=True)
+            if "ProductCategory" in filtered_df.columns:
+                cat_vc = filtered_df["ProductCategory"].fillna("Unknown").astype(str).value_counts()
+                if len(cat_vc) > 6:
+                    cat_vc = pd.concat([cat_vc.head(5), pd.Series({"Others": cat_vc.iloc[5:].sum()})])
+                fig_cat_d = go.Figure(
+                    go.Pie(
+                        labels=cat_vc.index.tolist(),
+                        values=cat_vc.values.tolist(),
+                        hole=0.56,
+                        sort=False,
+                        marker=dict(colors=PALETTE[: len(cat_vc)], line=dict(color="#ffffff", width=2)),
+                        textinfo="percent",
+                        textposition="inside",
+                        textfont=dict(size=11, color="#ffffff"),
+                        hovertemplate="<b>%{label}</b><br>Customers: %{value:,}<br>Share: %{percent}<extra></extra>",
+                    )
+                )
+                fig_cat_d.add_annotation(
+                    text=f"<b>{total_rows:,}</b><br>Customers",
+                    showarrow=False,
+                    font=dict(size=12, color="#172033"),
+                )
+                fig_cat_d = style_chart(fig_cat_d, h=270)
+                fig_cat_d.update_layout(
+                    margin=dict(l=8, r=8, t=10, b=46),
+                    legend=dict(orientation="h", x=0.5, xanchor="center", y=-0.06, font=dict(size=10, color="#172033")),
+                )
+                st.plotly_chart(fig_cat_d, use_container_width=True)
+            else:
+                st.info("`ProductCategory` column not present in active dataset.")
+            st.markdown("</div>", unsafe_allow_html=True)
 
-#     if valid_both.empty:
-#         st.info("Actual `AnnualPurchaseAmount` values are unavailable in this dataset, so error metrics cannot be computed.")
-#     else:
-#         y_true = valid_both["_actual_spend"].to_numpy(dtype=float)
-#         y_hat = valid_both["PredictedAnnualPurchaseAmount"].to_numpy(dtype=float)
-#         err_diff = y_true - y_hat
+        st.write("")
 
-#         mae_score = float(np.mean(np.abs(err_diff)))
-#         rmse_score = float(np.sqrt(np.mean(err_diff ** 2)))
+        # Row 2: AnnualPurchaseAmount | AnnualIncome | PurchaseFrequency Distributions
+        ov_r2 = st.columns(3)
+        key_num_specs = [
+            ("AnnualPurchaseAmount", f"💰 AnnualPurchaseAmount Distribution ({CURRENCY})", "#3b82f6"),
+            ("AnnualIncome", f"💼 AnnualIncome Distribution ({CURRENCY})", "#22c277"),
+            ("PurchaseFrequency", "🛒 PurchaseFrequency Distribution", "#8b5cf6"),
+        ]
+        for idx, (col_n, title_txt, bar_col) in enumerate(key_num_specs):
+            with ov_r2[idx]:
+                st.markdown(f'<div class="card"><h4>{title_txt}</h4>', unsafe_allow_html=True)
+                if col_n in num_df.columns and num_df[col_n].notna().any():
+                    s_v = num_df[col_n].dropna()
+                    fig_h = go.Figure(
+                        go.Histogram(
+                            x=s_v,
+                            nbinsx=26,
+                            marker_color=bar_col,
+                            hovertemplate=f"<b>{col_n}</b>: %{{x}}<br>Count: %{{y:,}}<extra></extra>",
+                        )
+                    )
+                    fig_h.add_vline(
+                        x=float(s_v.mean()),
+                        line_dash="dash",
+                        line_color="#fb923c",
+                        annotation_text=f"Mean: {s_v.mean():,.1f}",
+                        annotation_position="top right",
+                        annotation_font=dict(size=10, color="#172033"),
+                    )
+                    fig_h = style_chart(fig_h, h=245)
+                    fig_h.update_layout(margin=dict(l=8, r=8, t=18, b=18), showlegend=False)
+                    fig_h.update_yaxes(gridcolor="#e2e8f0", tickformat="~s", title_text="Customers")
+                    st.plotly_chart(fig_h, use_container_width=True)
+                else:
+                    st.info(f"`{col_n}` column not available.")
+                st.markdown("</div>", unsafe_allow_html=True)
 
-#         if len(y_true) >= 2 and float(np.var(y_true)) > 1e-12:
-#             ss_res = float(np.sum(err_diff ** 2))
-#             ss_tot = float(np.sum((y_true - np.mean(y_true)) ** 2))
-#             r2_txt = f"{1.0 - (ss_res / ss_tot):.4f}"
-#             r2_sub = f"Variance explained ({len(y_true):,} samples)"
-#         else:
-#             r2_txt = "N/A"
-#             r2_sub = "Requires ≥ 2 samples with spend variance"
+        st.write("")
 
-#         acc_left, acc_right = st.columns([1, 1.35])
-#         with acc_left:
-#             with st.container(border=True):
-#                 st.markdown('<div class="ct">📐 Model Evaluation Metrics</div>', unsafe_allow_html=True)
-#                 st.markdown(
-#                     f"""
-#                     <div style="display:grid;grid-template-columns:1fr;gap:10px;margin-top:6px;">
-#                         <div style="background:#f8f9fc;border-left:4px solid #3b82f6;border-radius:8px;padding:10px 14px;">
-#                             <div style="font-size:0.72rem;color:#475569;font-weight:700;">MAE (MEAN ABSOLUTE ERROR)</div>
-#                             <div style="font-size:1.35rem;font-weight:800;color:#111a3b;">{money(mae_score)}</div>
-#                             <div style="font-size:0.72rem;color:#64748b;">Average absolute rupee deviation per customer</div>
-#                         </div>
-#                         <div style="background:#f8f9fc;border-left:4px solid #8b5cf6;border-radius:8px;padding:10px 14px;">
-#                             <div style="font-size:0.72rem;color:#475569;font-weight:700;">RMSE (ROOT MEAN SQUARED ERROR)</div>
-#                             <div style="font-size:1.35rem;font-weight:800;color:#111a3b;">{money(rmse_score)}</div>
-#                             <div style="font-size:0.72rem;color:#64748b;">Penalizes large outlier spending errors</div>
-#                         </div>
-#                         <div style="background:#f8f9fc;border-left:4px solid #22c277;border-radius:8px;padding:10px 14px;">
-#                             <div style="font-size:0.72rem;color:#475569;font-weight:700;">R² SCORE (COEFFICIENT OF DETERMINATION)</div>
-#                             <div style="font-size:1.35rem;font-weight:800;color:#111a3b;">{r2_txt}</div>
-#                             <div style="font-size:0.72rem;color:#64748b;">{r2_sub}</div>
-#                         </div>
-#                     </div>
-#                     """,
-#                     unsafe_allow_html=True,
-#                 )
+        # Row 3: Correlation Heatmap | Missing-Value & Duplicate Summary | Dynamic Data-Quality Insights
+        ov_r3 = st.columns([1.15, 1.0, 0.95])
 
-#         with acc_right:
-#             err_df = cat_summary if not cat_summary.empty else reg_summary
-#             err_dim = "Product Category" if not cat_summary.empty else "Region"
-#             if not err_df.empty and err_df["_mae"].notna().any():
-#                 err_sorted = err_df.dropna(subset=["_mae"]).sort_values("_mae", ascending=False)
-#                 st.markdown(
-#                     f'<div class="card"><h4>Mean Absolute Prediction Error by {err_dim}</h4>',
-#                     unsafe_allow_html=True,
-#                 )
-#                 fig_err = go.Figure(
-#                     go.Bar(
-#                         x=err_sorted[err_dim],
-#                         y=err_sorted["_mae"],
-#                         marker_color="#fb923c",
-#                         text=[money(v) for v in err_sorted["_mae"]],
-#                         textposition="outside",
-#                         cliponaxis=False,
-#                         textfont=dict(size=11, color="#172033"),
-#                         hovertemplate="<b>%{x}</b><br>MAE: %{text}<extra></extra>",
-#                     )
-#                 )
-#                 max_err_y = float(err_sorted["_mae"].max()) if err_sorted["_mae"].max() > 0 else 1000.0
-#                 fig_err = style_chart(fig_err, h=305)
-#                 fig_err.update_layout(margin=dict(l=12, r=16, t=28, b=24), showlegend=False)
-#                 fig_err.update_xaxes(
-#                     title_text=err_dim,
-#                     tickangle=-18 if len(err_sorted) > 5 else 0,
-#                 )
-#                 fig_err.update_yaxes(
-#                     title_text=f"Mean Absolute Error ({CURRENCY})",
-#                     tickprefix=CURRENCY,
-#                     tickformat="~s",
-#                     gridcolor="#e2e8f0",
-#                     range=[0, max_err_y * 1.28],
-#                 )
-#                 st.plotly_chart(fig_err, use_container_width=True)
-#                 st.markdown("</div>", unsafe_allow_html=True)
-#             else:
-#                 st.info("Insufficient regional or category breakdown to plot prediction error.")
+        with ov_r3[0]:
+            st.markdown('<div class="card"><h4>🔗 Correlation Heatmap (Numerical Features)</h4>', unsafe_allow_html=True)
+            if corr_pearson.empty:
+                st.info("At least two numerical features are required.")
+            else:
+                hm_cols = corr_pearson.columns[:8].tolist()
+                hm_mat = corr_pearson.loc[hm_cols, hm_cols].round(2)
+                fig_hm = go.Figure(
+                    go.Heatmap(
+                        z=hm_mat.values,
+                        x=hm_cols,
+                        y=hm_cols,
+                        zmin=-1.0,
+                        zmax=1.0,
+                        colorscale="RdBu_r",
+                        text=hm_mat.values,
+                        texttemplate="%{text:.2f}",
+                        textfont=dict(size=9),
+                        hovertemplate="<b>%{y}</b> vs <b>%{x}</b><br>r = %{z:.3f}<extra></extra>",
+                    )
+                )
+                fig_hm = style_chart(fig_hm, h=300)
+                fig_hm.update_layout(margin=dict(l=8, r=8, t=12, b=12))
+                fig_hm.update_yaxes(autorange="reversed", tickfont=dict(size=10, color="#172033"))
+                fig_hm.update_xaxes(tickangle=-35, tickfont=dict(size=10, color="#172033"))
+                st.plotly_chart(fig_hm, use_container_width=True)
+            st.markdown("</div>", unsafe_allow_html=True)
 
-#     st.write("")
+        with ov_r3[1]:
+            st.markdown('<div class="card"><h4>🛡️ Missing-Value &amp; Duplicate Summary</h4>', unsafe_allow_html=True)
+            st.markdown(
+                f"<div style='font-size:0.78rem;color:#334155;margin-bottom:6px;'>"
+                f"Duplicate Records: <b>{dup_count:,}</b> ({(dup_count/total_rows)*100:.2f}%) &nbsp;|&nbsp; "
+                f"Missing Cells: <b>{missing_cells:,}</b> ({missing_pct:.2f}%)</div>",
+                unsafe_allow_html=True,
+            )
+            st.dataframe(dq_table, hide_index=True, use_container_width=True, height=250)
+            st.markdown("</div>", unsafe_allow_html=True)
 
-#     # ---------------- 8. DYNAMIC BUSINESS INSIGHTS ----------------
-#     st.markdown('<div class="sec" style="margin-bottom:8px;">Business Insights</div>', unsafe_allow_html=True)
-#     insight_cards = []
+        with ov_r3[2]:
+            st.markdown('<div class="card"><h4>💡 Dynamic Data-Quality &amp; EDA Insights</h4>', unsafe_allow_html=True)
+            insights_list = []
+            if not corr_pearson.empty:
+                c_pairs = corr_pearson.where(np.triu(np.ones(corr_pearson.shape), k=1).astype(bool)).stack()
+                if not c_pairs.empty:
+                    p_max = c_pairs.idxmax()
+                    insights_list.append(
+                        f"Strongest positive correlation: <b>{p_max[0]}</b> &amp; <b>{p_max[1]}</b> (r = <b>{c_pairs.max():.2f}</b>)."
+                    )
+                    p_min = c_pairs.idxmin()
+                    if float(c_pairs.min()) < 0:
+                        insights_list.append(
+                            f"Strongest negative correlation: <b>{p_min[0]}</b> &amp; <b>{p_min[1]}</b> (r = <b>{c_pairs.min():.2f}</b>)."
+                        )
+            null_cols = filtered_df.isna().sum()
+            null_cols = null_cols[null_cols > 0].sort_values(ascending=False)
+            if not null_cols.empty:
+                insights_list.append(
+                    f"Highest missingness: <b>{null_cols.index[0]}</b> has <b>{int(null_cols.iloc[0]):,}</b> missing values ({null_cols.iloc[0]/total_rows:.2%})."
+                )
+            else:
+                insights_list.append("All columns have <b>0 missing values</b> in the current selection.")
 
-#     if not reg_summary.empty and reg_summary["_avg_actual"].notna().any():
-#         top_reg_row = reg_summary.dropna(subset=["_avg_actual"]).iloc[0]
-#         insight_cards.append((
-#             "🌍", "#e8f1fd", "#3b82f6",
-#             f"Highest-Spending Region: {top_reg_row['Region']}",
-#             f"Customers in {top_reg_row['Region']} record the highest average actual annual spend at "
-#             f"{money(top_reg_row['_avg_actual'])} (vs. {money(top_reg_row['_avg_pred'])} predicted).",
-#         ))
+            insights_list.append(
+                f"Duplicate check: <b>{dup_count:,}</b> exact duplicate row(s) detected ({dq_status} overall quality)."
+            )
 
-#     if not reg_summary.empty and reg_summary["_mae"].notna().any():
-#         worst_reg_row = reg_summary.dropna(subset=["_mae"]).sort_values("_mae", ascending=False).iloc[0]
-#         insight_cards.append((
-#             "⚠️", "#fdf3df", "#fb923c",
-#             f"Largest Regional Prediction Error: {worst_reg_row['Region']}",
-#             f"{worst_reg_row['Region']} shows the highest MAE at {money(worst_reg_row['_mae'])} across "
-#             f"{int(worst_reg_row['Customer Count']):,} customers, indicating higher spending variance.",
-#         ))
+            for item in insights_list[:5]:
+                st.markdown(f"<div style='font-size:0.78rem;color:#334155;margin-bottom:8px;'>• {item}</div>", unsafe_allow_html=True)
+            st.markdown("</div>", unsafe_allow_html=True)
 
-#     if not cat_summary.empty and cat_summary["_avg_actual"].notna().any():
-#         top_cat_row = cat_summary.dropna(subset=["_avg_actual"]).iloc[0]
-#         insight_cards.append((
-#             "🛍️", "#e3f6ec", "#22c277",
-#             f"Top-Spending Category: {top_cat_row['Product Category']}",
-#             f"{top_cat_row['Product Category']} leads all categories with {money(top_cat_row['_avg_actual'])} "
-#             f"in average actual annual spending ({int(top_cat_row['Customer Count']):,} customers).",
-#         ))
+        st.write("")
 
-#     if not cat_summary.empty and cat_summary["_bias"].notna().any():
-#         valid_bias = cat_summary.dropna(subset=["_bias"])
-#         over_cats = valid_bias[valid_bias["_bias"] > 0].sort_values("_bias", ascending=False)
-#         if not over_cats.empty:
-#             r_over = over_cats.iloc[0]
-#             insight_cards.append((
-#                 "📈", "#f0eafd", "#8b5cf6",
-#                 f"Predicted Above Actual: {r_over['Product Category']}",
-#                 f"Model predictions for {r_over['Product Category']} ({money(r_over['_avg_pred'])}) exceed "
-#                 f"actual spending ({money(r_over['_avg_actual'])}) by {money(r_over['_bias'])} on average.",
-#             ))
-#         under_cats = valid_bias[valid_bias["_bias"] < 0].sort_values("_bias", ascending=True)
-#         if not under_cats.empty:
-#             r_under = under_cats.iloc[0]
-#             insight_cards.append((
-#                 "📉", "#fce7f3", "#f43f5e",
-#                 f"Predicted Below Actual: {r_under['Product Category']}",
-#                 f"Actual spending in {r_under['Product Category']} ({money(r_under['_avg_actual'])}) outpaces "
-#                 f"model predictions ({money(r_under['_avg_pred'])}) by {money(abs(r_under['_bias']))} on average.",
-#             ))
+        # Row 4: Genuine Regression & Clustering Model Evaluation (NO classification)
+        st.markdown('<div class="sec" style="margin-bottom:8px;">Saved ML Model Evaluation (Regression &amp; Clustering)</div>', unsafe_allow_html=True)
+        m_c1, m_c2, m_c3 = st.columns([1.0, 1.15, 1.0])
 
-#     if not insight_cards:
-#         st.info("Insufficient regional, category, or actual spending data in the current filter selection to generate insights.")
-#     else:
-#         for row_start in range(0, len(insight_cards), 3):
-#             batch = insight_cards[row_start : row_start + 3]
-#             cols = st.columns(len(batch))
-#             for idx, (icon, bg, accent, title, desc) in enumerate(batch):
-#                 with cols[idx]:
-#                     st.markdown(
-#                         f"""
-#                         <div class="card" style="border-top:4px solid {accent};height:100%;">
-#                             <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
-#                                 <div style="width:36px;height:36px;border-radius:50%;background:{bg};
-#                                             display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0;">{icon}</div>
-#                                 <div style="font-size:0.9rem;font-weight:800;color:#111a3b;line-height:1.25;">{title}</div>
-#                             </div>
-#                             <div style="font-size:0.78rem;color:#475569;line-height:1.45;">{desc}</div>
-#                         </div>
-#                         """,
-#                         unsafe_allow_html=True,
-#                     )            
+        with m_c1:
+            st.markdown('<div class="card"><h4>📈 Regression Model Evaluation</h4>', unsafe_allow_html=True)
+            if model_eval["reg"] is not None:
+                rm = model_eval["reg"]
+                st.markdown(
+                    f"""
+                    <div style="font-size:0.76rem;color:#475569;margin-bottom:8px;">
+                        Pipeline: <b>HistGradientBoostingRegressor</b><br>
+                        Held-out test split: <b>{rm['test_rows']:,}</b> rows (20%, random_state=42)
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr;gap:8px;">
+                        <div style="background:#f8f9fc;border-left:4px solid #3b82f6;border-radius:8px;padding:8px 12px;">
+                            <div style="font-size:0.7rem;color:#64748b;font-weight:700;">R² SCORE</div>
+                            <div style="font-size:1.25rem;font-weight:800;color:#111a3b;">{rm['r2']:.4f}</div>
+                        </div>
+                        <div style="background:#f8f9fc;border-left:4px solid #8b5cf6;border-radius:8px;padding:8px 12px;">
+                            <div style="font-size:0.7rem;color:#64748b;font-weight:700;">RMSE (ROOT MEAN SQUARED ERROR)</div>
+                            <div style="font-size:1.25rem;font-weight:800;color:#111a3b;">{money(rm['rmse'])}</div>
+                        </div>
+                        <div style="background:#f8f9fc;border-left:4px solid #22c277;border-radius:8px;padding:8px 12px;">
+                            <div style="font-size:0.7rem;color:#64748b;font-weight:700;">MAE (MEAN ABSOLUTE ERROR)</div>
+                            <div style="font-size:1.25rem;font-weight:800;color:#111a3b;">{money(rm['mae'])}</div>
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+            else:
+                st.info("Held-out regression metrics are displayed when evaluating `Data/Main_Clean.csv` with `Models/annual_spending_model.joblib`.")
+            st.markdown("</div>", unsafe_allow_html=True)
 
+        with m_c2:
+            st.markdown('<div class="card"><h4>📌 Regression Feature Importance (Permutation)</h4>', unsafe_allow_html=True)
+            if model_eval["reg_imp"] is not None:
+                imp_df = model_eval["reg_imp"]
+                fig_imp = go.Figure(
+                    go.Bar(
+                        x=imp_df["Importance"],
+                        y=imp_df["Feature"],
+                        orientation="h",
+                        marker_color=PALETTE[: len(imp_df)],
+                        text=[f"{v:.4f}" for v in imp_df["Importance"]],
+                        textposition="outside",
+                        cliponaxis=False,
+                        textfont=dict(size=10, color="#172033"),
+                        hovertemplate="<b>%{y}</b><br>Mean R² Importance: %{x:.4f}<extra></extra>",
+                    )
+                )
+                max_imp = float(imp_df["Importance"].max()) if imp_df["Importance"].max() > 0 else 0.5
+                fig_imp = style_chart(fig_imp, h=250)
+                fig_imp.update_layout(margin=dict(l=8, r=32, t=10, b=16), showlegend=False)
+                fig_imp.update_xaxes(range=[0, max_imp * 1.3], title_text="Permutation Importance (Δ R²)")
+                st.plotly_chart(fig_imp, use_container_width=True)
+                st.markdown(
+                    '<div style="color:#475569;font-size:0.76rem;margin-top:4px;">'
+                    'Computed via permutation importance on held-out test data (predictive contribution, not causation).</div>',
+                    unsafe_allow_html=True,
+                )
+            else:
+                st.info("Permutation importance requires `Data/Main_Clean.csv` and `Models/annual_spending_model.joblib`.")
+            st.markdown("</div>", unsafe_allow_html=True)
+
+        with m_c3:
+            st.markdown('<div class="card"><h4>🧩 Clustering Model Summary (K-Means)</h4>', unsafe_allow_html=True)
+            if model_eval["km"] is not None:
+                km = model_eval["km"]
+                dist_df = pd.DataFrame({
+                    "Segment": list(km["distribution"].keys()),
+                    "Customers": [f"{int(v):,}" for v in km["distribution"].values()],
+                    "Share": [f"{(v / max(sum(km['distribution'].values()), 1)) * 100:.1f}%" for v in km["distribution"].values()],
+                })
+                st.markdown(
+                    f"""
+                    <div style="font-size:0.78rem;color:#334155;margin-bottom:8px;">
+                        Number of Clusters: <b>{km['n_clusters']}</b><br>
+                        Cluster Names: <b>{', '.join(km['cluster_names'])}</b><br>
+                        Silhouette Score (5_Retail_Model_Kmeans): <b>{km['silhouette']:.4f}</b>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                st.dataframe(dist_df, hide_index=True, use_container_width=True)
+            else:
+                st.info("Clustering summary is displayed when evaluating `Data/Main_Clean.csv` with `Models/kmeans_model.pkl`.")
+            st.markdown("</div>", unsafe_allow_html=True)
+
+    # =========================================================================
+    # TAB 2: CORRELATION & RELATIONSHIPS
+    # =========================================================================
+    with tabs[1]:
+        st.markdown('<div class="sec" style="margin-bottom:6px;">Correlation &amp; Relationships</div>', unsafe_allow_html=True)
+        if len(num_features) < 2:
+            st.info("At least two numerical features (excluding ID columns) are required for correlation analysis.")
+        else:
+            cr_c1, cr_c2 = st.columns([1, 2.5])
+            corr_method = cr_c1.radio(
+                "Correlation Method",
+                ["pearson", "spearman"],
+                horizontal=True,
+                format_func=str.title,
+                key="eda_corr_method",
+            )
+            sel_corr_cols = cr_c2.multiselect(
+                "Select Numerical Features (ID columns excluded)",
+                options=num_features,
+                default=num_features,
+                key="eda_corr_cols",
+            )
+
+            if len(sel_corr_cols) < 2:
+                st.warning("Select at least two numerical features to display the correlation matrix.")
+            else:
+                corr_mat = num_df[sel_corr_cols].corr(method=corr_method)
+                c_left, c_right = st.columns([1.35, 1])
+
+                with c_left:
+                    st.markdown(f'<div class="card"><h4>{corr_method.title()} Correlation Heatmap</h4>', unsafe_allow_html=True)
+                    fig_full_hm = go.Figure(
+                        go.Heatmap(
+                            z=corr_mat.round(3).values,
+                            x=sel_corr_cols,
+                            y=sel_corr_cols,
+                            zmin=-1.0,
+                            zmax=1.0,
+                            colorscale="RdBu_r",
+                            text=corr_mat.round(2).values,
+                            texttemplate="%{text:.2f}",
+                            textfont=dict(size=11),
+                        )
+                    )
+                    fig_full_hm = style_chart(fig_full_hm, h=420)
+                    fig_full_hm.update_yaxes(autorange="reversed")
+                    fig_full_hm.update_xaxes(tickangle=-30)
+                    st.plotly_chart(fig_full_hm, use_container_width=True)
+                    st.markdown("</div>", unsafe_allow_html=True)
+
+                with c_right:
+                    pairs = corr_mat.where(np.triu(np.ones(corr_mat.shape), k=1).astype(bool)).stack().reset_index()
+                    pairs.columns = ["Feature 1", "Feature 2", "Correlation"]
+                    pairs["AbsCorr"] = pairs["Correlation"].abs()
+                    pairs = pairs.sort_values("AbsCorr", ascending=False)
+
+                    def _strength_lbl(r_v: float) -> str:
+                        a = abs(r_v)
+                        if a >= 0.7:
+                            return "Strong"
+                        if a >= 0.4:
+                            return "Moderate"
+                        if a >= 0.2:
+                            return "Weak"
+                        return "Negligible"
+
+                    pairs["Strength"] = pairs["Correlation"].map(_strength_lbl)
+
+                    high_mc = pairs[pairs["AbsCorr"] >= 0.75]
+                    if not high_mc.empty:
+                        mc_list = ", ".join(
+                            [f"{r['Feature 1']} & {r['Feature 2']} ({r['Correlation']:+.2f})" for _, r in high_mc.iterrows()]
+                        )
+                        st.warning(f"⚠️ **Multicollinearity Warning (|r| ≥ 0.75):** {mc_list}")
+                    else:
+                        st.success("✅ No severe multicollinearity detected among selected features (all |r| < 0.75).")
+
+                    pos_pairs = pairs[pairs["Correlation"] > 0].sort_values("Correlation", ascending=False)
+                    neg_pairs = pairs[pairs["Correlation"] < 0].sort_values("Correlation", ascending=True)
+                    if not pos_pairs.empty:
+                        top_p = pos_pairs.iloc[0]
+                        st.markdown(
+                            f"<div style='font-size:0.8rem;color:#334155;margin-bottom:4px;'>"
+                            f"📈 <b>Strongest Positive:</b> {top_p['Feature 1']} &amp; {top_p['Feature 2']} "
+                            f"(<b>{top_p['Correlation']:+.3f}</b>)</div>",
+                            unsafe_allow_html=True,
+                        )
+                    if not neg_pairs.empty:
+                        top_n = neg_pairs.iloc[0]
+                        st.markdown(
+                            f"<div style='font-size:0.8rem;color:#334155;margin-bottom:8px;'>"
+                            f"📉 <b>Strongest Negative:</b> {top_n['Feature 1']} &amp; {top_n['Feature 2']} "
+                            f"(<b>{top_n['Correlation']:+.3f}</b>)</div>",
+                            unsafe_allow_html=True,
+                        )
+
+                    with st.container(border=True):
+                        st.markdown('<div class="ct">📋 All Pairwise Feature Relationships</div>', unsafe_allow_html=True)
+                        disp_pairs = pairs[["Feature 1", "Feature 2", "Correlation", "Strength"]].copy()
+                        disp_pairs["Correlation"] = disp_pairs["Correlation"].map(lambda v: f"{v:+.4f}")
+                        st.dataframe(disp_pairs, hide_index=True, use_container_width=True, height=275)
+                    st.caption("ℹ️ Correlation quantifies linear/monotonic association and does not imply causation.")
+
+    # =========================================================================
+    # TAB 3: DISTRIBUTIONS
+    # =========================================================================
+    with tabs[2]:
+        st.markdown('<div class="sec" style="margin-bottom:6px;">Numerical Feature Distributions</div>', unsafe_allow_html=True)
+        if num_features:
+            nd_c1, nd_c2 = st.columns([2, 1])
+            sel_dist_feat = nd_c1.selectbox("Select Numerical Feature", options=num_features, key="eda_dist_feat")
+            show_kde = nd_c2.checkbox("Overlay KDE Curve", value=True, key="eda_dist_kde")
+
+            s_d = num_df[sel_dist_feat].dropna()
+            if s_d.empty:
+                st.warning(f"No valid numeric observations for `{sel_dist_feat}`.")
+            else:
+                d_left, d_right = st.columns([1.45, 1])
+                with d_left:
+                    st.markdown(f'<div class="card"><h4>Distribution of {sel_dist_feat}</h4>', unsafe_allow_html=True)
+                    fig_d = go.Figure()
+                    fig_d.add_trace(
+                        go.Histogram(
+                            x=s_d,
+                            nbinsx=35,
+                            histnorm="probability density" if show_kde else None,
+                            name="Histogram",
+                            marker_color="#3b82f6",
+                            opacity=0.75,
+                        )
+                    )
+                    if show_kde and len(s_d) >= 5 and float(s_d.std()) > 1e-9:
+                        from scipy.stats import gaussian_kde
+                        kde_sample = s_d.sample(min(20_000, len(s_d)), random_state=42) if len(s_d) > 20_000 else s_d
+                        kde = gaussian_kde(kde_sample)
+                        x_grid = np.linspace(float(s_d.min()), float(s_d.max()), 150)
+                        fig_d.add_trace(
+                            go.Scatter(
+                                x=x_grid,
+                                y=kde(x_grid),
+                                mode="lines",
+                                name="KDE Curve",
+                                line=dict(color="#f43f5e", width=2.5),
+                            )
+                        )
+                    fig_d.add_vline(x=float(s_d.mean()), line_dash="dash", line_color="#22c277", annotation_text="Mean")
+                    fig_d.add_vline(x=float(s_d.median()), line_dash="dot", line_color="#fb923c", annotation_text="Median")
+                    fig_d = style_chart(fig_d, h=340)
+                    fig_d.update_xaxes(title_text=sel_dist_feat)
+                    fig_d.update_yaxes(title_text="Density" if show_kde else "Count", gridcolor="#e2e8f0")
+                    st.plotly_chart(fig_d, use_container_width=True)
+                    st.markdown("</div>", unsafe_allow_html=True)
+
+                with d_right:
+                    with st.container(border=True):
+                        st.markdown(f'<div class="ct">📐 Summary Statistics ({sel_dist_feat})</div>', unsafe_allow_html=True)
+                        skew_val = float(s_d.skew())
+                        skew_desc = "Right-skewed" if skew_val > 0.5 else ("Left-skewed" if skew_val < -0.5 else "Approximately symmetric")
+                        stats_tbl = pd.DataFrame({
+                            "Statistic": ["Valid Count", "Mean", "Median", "Std. Deviation", "Minimum", "Maximum", "Skewness"],
+                            "Value": [
+                                f"{len(s_d):,}",
+                                f"{s_d.mean():,.4f}",
+                                f"{s_d.median():,.4f}",
+                                f"{s_d.std():,.4f}",
+                                f"{s_d.min():,.4f}",
+                                f"{s_d.max():,.4f}",
+                                f"{skew_val:,.4f} ({skew_desc})",
+                            ],
+                        })
+                        st.dataframe(stats_tbl, hide_index=True, use_container_width=True)
+
+        st.write("")
+        st.markdown('<div class="sec" style="margin-bottom:6px;">Categorical Feature Distributions</div>', unsafe_allow_html=True)
+        if not cat_features:
+            st.info("No categorical columns available.")
+        else:
+            sel_cat_feat = st.selectbox("Select Categorical Feature", options=cat_features, key="eda_cat_dist_feat")
+            vc = filtered_df[sel_cat_feat].fillna("Unknown").astype(str).value_counts()
+            pct_v = (vc / total_rows) * 100.0
+
+            c_left, c_right = st.columns([1.45, 1])
+            with c_left:
+                st.markdown(f'<div class="card"><h4>{sel_cat_feat} Counts &amp; Percentages</h4>', unsafe_allow_html=True)
+                fig_cb = go.Figure(
+                    go.Bar(
+                        x=vc.index.tolist(),
+                        y=vc.values.tolist(),
+                        marker_color=PALETTE[: len(vc)],
+                        text=[f"{v:,} ({p:.1f}%)" for v, p in zip(vc.values, pct_v.values)],
+                        textposition="outside",
+                        cliponaxis=False,
+                        textfont=dict(size=10, color="#172033"),
+                    )
+                )
+                fig_cb = style_chart(fig_cb, h=310)
+                fig_cb.update_layout(showlegend=False, margin=dict(l=8, r=8, t=20, b=24))
+                fig_cb.update_yaxes(range=[0, vc.max() * 1.28], gridcolor="#e2e8f0", tickformat="~s", title_text="Customers")
+                fig_cb.update_xaxes(title_text=sel_cat_feat, tickangle=-20 if len(vc) > 4 else 0)
+                st.plotly_chart(fig_cb, use_container_width=True)
+                st.markdown("</div>", unsafe_allow_html=True)
+
+            with c_right:
+                with st.container(border=True):
+                    st.markdown(f'<div class="ct">📋 {sel_cat_feat} Breakdown Table</div>', unsafe_allow_html=True)
+                    cat_tbl = pd.DataFrame({
+                        sel_cat_feat: vc.index.tolist(),
+                        "Count": [f"{int(v):,}" for v in vc.values],
+                        "Percentage": [f"{p:.2f}%" for p in pct_v.values],
+                    })
+                    st.dataframe(cat_tbl, hide_index=True, use_container_width=True)
+
+    # =========================================================================
+    # TAB 4: BOX PLOTS & OUTLIERS
+    # =========================================================================
+    with tabs[3]:
+        st.markdown('<div class="sec" style="margin-bottom:4px;">Box Plots &amp; IQR Outlier Detection</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div style="color:#475569;font-size:0.82rem;margin-bottom:10px;">'
+            'ℹ️ Outliers are flagged using the <b>1.5 × IQR rule</b> (values &lt; <code>Q1 − 1.5×IQR</code> or &gt; '
+            '<code>Q3 + 1.5×IQR</code>). Outliers are only reported and are never deleted or modified.</div>',
+            unsafe_allow_html=True,
+        )
+        if not num_features:
+            st.info("No numerical columns available for outlier analysis.")
+        else:
+            sel_out_feat = st.selectbox("Select Numerical Feature", options=num_features, key="eda_out_feat")
+            s_out = num_df[sel_out_feat].dropna()
+            if s_out.empty:
+                st.warning(f"No valid values for `{sel_out_feat}`.")
+            else:
+                q1, q3 = np.percentile(s_out, [25, 75])
+                iqr = float(q3 - q1)
+                low_bound = float(q1 - 1.5 * iqr)
+                high_bound = float(q3 + 1.5 * iqr)
+                out_mask = (s_out < low_bound) | (s_out > high_bound)
+                out_cnt = int(out_mask.sum())
+                out_pct = (out_cnt / len(s_out)) * 100.0
+
+                o_left, o_right = st.columns([1.3, 1])
+                with o_left:
+                    st.markdown(f'<div class="card"><h4>Box Plot of {sel_out_feat}</h4>', unsafe_allow_html=True)
+                    s_plot = s_out.sample(min(10_000, len(s_out)), random_state=42) if len(s_out) > 10_000 else s_out
+                    fig_ob = go.Figure(
+                        go.Box(
+                            y=s_plot,
+                            name=sel_out_feat,
+                            marker_color="#4f63e8",
+                            boxmean="sd",
+                            boxpoints="outliers",
+                        )
+                    )
+                    fig_ob = style_chart(fig_ob, h=330)
+                    fig_ob.update_yaxes(title_text=sel_out_feat, gridcolor="#e2e8f0")
+                    st.plotly_chart(fig_ob, use_container_width=True)
+                    st.markdown("</div>", unsafe_allow_html=True)
+
+                with o_right:
+                    with st.container(border=True):
+                        st.markdown('<div class="ct">📏 IQR Boundaries &amp; Outlier Count</div>', unsafe_allow_html=True)
+                        out_tbl = pd.DataFrame({
+                            "Metric": [
+                                "Valid Observations",
+                                "25th Percentile (Q1)",
+                                "Median (Q2)",
+                                "75th Percentile (Q3)",
+                                "Interquartile Range (IQR)",
+                                "Lower IQR Boundary (Q1 − 1.5×IQR)",
+                                "Upper IQR Boundary (Q3 + 1.5×IQR)",
+                                "Outlier Count",
+                                "Outlier Percentage",
+                            ],
+                            "Value": [
+                                f"{len(s_out):,}",
+                                f"{q1:,.4f}",
+                                f"{s_out.median():,.4f}",
+                                f"{q3:,.4f}",
+                                f"{iqr:,.4f}",
+                                f"{low_bound:,.4f}",
+                                f"{high_bound:,.4f}",
+                                f"{out_cnt:,}",
+                                f"{out_pct:.2f}%",
+                            ],
+                        })
+                        st.dataframe(out_tbl, hide_index=True, use_container_width=True)
+
+    # =========================================================================
+    # TAB 5: MISSING VALUES
+    # =========================================================================
+    with tabs[4]:
+        st.markdown('<div class="sec" style="margin-bottom:4px;">Missing Values Analysis</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div style="color:#475569;font-size:0.82rem;margin-bottom:10px;">'
+            'ℹ️ Reports missing values directly from the active dataset without deleting rows or imputing values.</div>',
+            unsafe_allow_html=True,
+        )
+
+        feat_miss_cnt = filtered_df.isna().sum()
+        feat_miss_pct = (feat_miss_cnt / total_rows) * 100.0
+        miss_summary_df = (
+            pd.DataFrame({
+                "Column": feat_miss_cnt.index,
+                "Data Type": [str(filtered_df[c].dtype) for c in feat_miss_cnt.index],
+                "Missing Count": feat_miss_cnt.values,
+                "Missing Percentage": feat_miss_pct.values,
+            })
+            .sort_values(by="Missing Count", ascending=False)
+            .reset_index(drop=True)
+        )
+
+        mv_nonzero = miss_summary_df[miss_summary_df["Missing Count"] > 0]
+        if mv_nonzero.empty:
+            st.success("✅ No missing values found in any column of the active dataset.")
+        else:
+            top_m_cols = ", ".join(
+                [f"**{r['Column']}** ({int(r['Missing Count']):,}, {r['Missing Percentage']:.2f}%)" for _, r in mv_nonzero.head(3).iterrows()]
+            )
+            st.info(f"🔎 **Columns with Highest Missing Values:** {top_m_cols}")
+
+        mv_c1, mv_c2 = st.columns([1.25, 1])
+        with mv_c1:
+            st.markdown('<div class="card"><h4>Missing-Value Percentage by Column</h4>', unsafe_allow_html=True)
+            mv_plot = mv_nonzero.sort_values("Missing Percentage", ascending=True)
+            if mv_plot.empty:
+                st.info("All columns have 0.00% missingness.")
+            else:
+                fig_mv_full = go.Figure(
+                    go.Bar(
+                        x=mv_plot["Missing Percentage"],
+                        y=mv_plot["Column"],
+                        orientation="h",
+                        marker_color="#8b5cf6",
+                        text=[f"{int(c):,} ({p:.2f}%)" for c, p in zip(mv_plot["Missing Count"], mv_plot["Missing Percentage"])],
+                        textposition="outside",
+                        cliponaxis=False,
+                        textfont=dict(size=10, color="#172033"),
+                    )
+                )
+                fig_mv_full = style_chart(fig_mv_full, h=330)
+                fig_mv_full.update_layout(margin=dict(l=10, r=48, t=12, b=16), showlegend=False)
+                fig_mv_full.update_xaxes(range=[0, max(mv_plot["Missing Percentage"].max() * 1.4, 1.0)], title_text="Missing Percentage (%)")
+                st.plotly_chart(fig_mv_full, use_container_width=True)
+            st.markdown("</div>", unsafe_allow_html=True)
+
+        with mv_c2:
+            with st.container(border=True):
+                st.markdown('<div class="ct">📋 Missing-Value Count &amp; Percentage by Column</div>', unsafe_allow_html=True)
+                disp_mv = miss_summary_df.copy()
+                disp_mv["Missing Count"] = disp_mv["Missing Count"].map(lambda x: f"{int(x):,}")
+                disp_mv["Missing Percentage"] = disp_mv["Missing Percentage"].map(lambda x: f"{x:.2f}%")
+                st.dataframe(disp_mv, hide_index=True, use_container_width=True, height=330)
+
+        if missing_cells > 0:
+            with st.container(border=True):
+                st.markdown('<div class="ct">🗺️ Missing-Value Matrix (Sampled Records)</div>', unsafe_allow_html=True)
+                sample_m = filtered_df.sample(min(250, len(filtered_df)), random_state=42)
+                null_mat = sample_m.isna().astype(int)
+                fig_mmat = go.Figure(
+                    go.Heatmap(
+                        z=null_mat.T.values,
+                        y=null_mat.columns.tolist(),
+                        colorscale=[[0.0, "#e2e8f0"], [1.0, "#f43f5e"]],
+                        showscale=False,
+                        hovertemplate="Column: <b>%{y}</b><br>Sample Row: %{x}<br>Missing: %{z}<extra></extra>",
+                    )
+                )
+                fig_mmat = style_chart(fig_mmat, h=260)
+                fig_mmat.update_layout(margin=dict(l=12, r=12, t=8, b=12))
+                fig_mmat.update_xaxes(title_text="Sampled Customer Records (Pink = Missing)")
+                st.plotly_chart(fig_mmat, use_container_width=True)
+
+    # =========================================================================
+    # TAB 6: SCATTER PLOTS
+    # =========================================================================
+    with tabs[5]:
+        st.markdown('<div class="sec" style="margin-bottom:6px;">Interactive Scatter Plot Explorer</div>', unsafe_allow_html=True)
+        if len(num_features) < 2:
+            st.info("At least two numerical features are required for scatter plot exploration.")
+        else:
+            sp_c1, sp_c2, sp_c3, sp_c4 = st.columns([1.1, 1.1, 1.1, 0.9])
+            def_x = num_features.index("PurchaseFrequency") if "PurchaseFrequency" in num_features else 0
+            def_y = num_features.index("AnnualPurchaseAmount") if "AnnualPurchaseAmount" in num_features else min(1, len(num_features) - 1)
+
+            x_feat = sp_c1.selectbox("X-Axis Feature", options=num_features, index=def_x, key="eda_exp_x")
+            y_feat = sp_c2.selectbox("Y-Axis Feature", options=num_features, index=def_y, key="eda_exp_y")
+            color_opts = ["None"] + [c for c in ["Region", "Gender", "ProductCategory", "CustomerSegment"] if c in filtered_df.columns]
+            color_choice = sp_c3.selectbox("Color / Group Feature", options=color_opts, index=1 if len(color_opts) > 1 else 0, key="eda_exp_col")
+            show_trend = sp_c4.checkbox("Show Trendline", value=True, key="eda_exp_trend")
+
+            if x_feat == y_feat:
+                st.warning("Select two different numerical features for X-Axis and Y-Axis.")
+            else:
+                use_color = None if color_choice == "None" else color_choice
+                req_cols = [x_feat, y_feat] + ([use_color] if use_color else [])
+                exp_df = filtered_df[req_cols].copy()
+                exp_df[x_feat] = pd.to_numeric(exp_df[x_feat], errors="coerce")
+                exp_df[y_feat] = pd.to_numeric(exp_df[y_feat], errors="coerce")
+                exp_df = exp_df.dropna(subset=[x_feat, y_feat])
+
+                if len(exp_df) < 2:
+                    st.warning("Insufficient valid paired observations for the selected features.")
+                else:
+                    if use_color:
+                        exp_df[use_color] = exp_df[use_color].fillna("Unknown").astype(str)
+                    r_full = float(exp_df[x_feat].corr(exp_df[y_feat]))
+                    abs_r = abs(r_full)
+                    rel_dir = "positive" if r_full >= 0 else "negative"
+                    rel_str = "strong" if abs_r >= 0.7 else ("moderate" if abs_r >= 0.4 else ("weak" if abs_r >= 0.2 else "very weak"))
+                    exp_sample = exp_df.sample(min(4000, len(exp_df)), random_state=42)
+
+                    st.markdown(
+                        f'<div class="card"><h4>{x_feat} vs. {y_feat} (Pearson r = {r_full:+.4f}, n = {len(exp_df):,})</h4>',
+                        unsafe_allow_html=True,
+                    )
+                    fig_exp = px.scatter(
+                        exp_sample,
+                        x=x_feat,
+                        y=y_feat,
+                        color=use_color,
+                        color_discrete_sequence=PALETTE,
+                        opacity=0.6,
+                    )
+                    if show_trend and exp_df[x_feat].nunique() >= 2:
+                        slope, intercept = np.polyfit(exp_df[x_feat], exp_df[y_feat], 1)
+                        x_line = np.array([float(exp_df[x_feat].min()), float(exp_df[x_feat].max())])
+                        fig_exp.add_trace(
+                            go.Scatter(
+                                x=x_line,
+                                y=slope * x_line + intercept,
+                                mode="lines",
+                                name="OLS Trendline",
+                                line=dict(color="#111a3b", width=2.5, dash="dash"),
+                            )
+                        )
+                    fig_exp = style_chart(fig_exp, h=410)
+                    fig_exp.update_xaxes(title_text=x_feat, gridcolor="#e2e8f0")
+                    fig_exp.update_yaxes(title_text=y_feat, gridcolor="#e2e8f0")
+                    st.plotly_chart(fig_exp, use_container_width=True)
+                    st.caption(
+                        f"📊 **Interpretation:** `{x_feat}` and `{y_feat}` exhibit a **{rel_str} {rel_dir}** linear relationship "
+                        f"(r = **{r_full:+.4f}** across all {len(exp_df):,} valid filtered records; plotting {len(exp_sample):,} sampled points)."
+                    )
+                    st.markdown("</div>", unsafe_allow_html=True)
 def guess(cols, keywords, exclude=()):
     for kw in keywords:
         for c in cols:
@@ -2115,42 +2746,6 @@ if page == "Overview":
             with our ML-powered insights.</p></div>""", unsafe_allow_html=True)
         st.button("Go to Detailed Analysis →", on_click=go_analysis)
 
-# # ---------------- ROW 5: EXPANDABLE DATA OVERVIEW ----------------
-#     st.write("")
-#     st.markdown('<div class="sec">Data Overview</div>', unsafe_allow_html=True)
-#     with st.expander("📋 Data Overview (First 5 Rows & Column Schema)", expanded=False):
-#         preview_df = raw.head(5).copy()
-
-#         # Derive PredictedSegment on the 5 preview rows using the cached K-Means bundle
-#         bundle, model_err = load_kmeans_bundle()
-#         if model_err:
-#             st.warning(f"⚠️ Could not generate `PredictedSegment` preview: {model_err}")
-#         else:
-#             req_feats = list(bundle["features"])  # ['AnnualIncome', 'AnnualPurchaseAmount', 'PurchaseFrequency']
-#             missing_feats = [col for col in req_feats if col not in preview_df.columns]
-#             if missing_feats:
-#                 st.warning(
-#                     f"⚠️ `PredictedSegment` skipped — missing required model feature(s): "
-#                     f"**{', '.join(missing_feats)}**."
-#                 )
-#             else:
-#                 feat_matrix = preview_df[req_feats].apply(pd.to_numeric, errors="coerce")
-#                 if feat_matrix.isna().all().all():
-#                     st.warning("⚠️ `PredictedSegment` skipped — required feature columns contain no numeric values.")
-#                 else:
-#                     cluster_ids = bundle["pipeline"].predict(feat_matrix)
-#                     preview_df["PredictedSegment"] = (
-#                         pd.Series(cluster_ids, index=preview_df.index)
-#                         .map(bundle["cluster_names"])
-#                         .fillna("Unknown")
-#                     )
-
-#         st.caption(
-#             f"**Columns ({len(preview_df.columns)}):** "
-#             + ", ".join([f"`{c}`" for c in preview_df.columns.astype(str)])
-#         )
-#         st.dataframe(preview_df, hide_index=True, use_container_width=True)
-# # =====================================================================
 # PAGE 2: CUSTOMER SEGMENTATION
 # =====================================================================
 elif page == "Customer Segmentation":
@@ -2158,6 +2753,9 @@ elif page == "Customer Segmentation":
 
 elif page == "Spending Prediction":
     render_spending_prediction()
+
+elif page == "Data Analysis":
+    render_data_analysis()
 
 
 # =====================================================================
